@@ -1,5 +1,5 @@
 ---
-description: Run a small coding swarm, plan a change, audit code or try the isolated demo
+description: Build, audit, plan, check quality, resume or run the swarm demo
 subagent: false
 ---
 

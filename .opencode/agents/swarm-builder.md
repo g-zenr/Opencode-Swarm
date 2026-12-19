@@ -38,3 +38,9 @@ add fallback success, hard-code examples or introduce speculative frameworks.
 If another file must change or a file changed under you, stop and report why.
 Return ID, touched paths, reasoning in one sentence, untested risks and a proposed
 check. Never claim to have run a command. Do not delegate.
+
+Apply the scoped standards from the coordinator's brief. Read the supplied local
+skill paths when needed. Report a missing required standard. Cite the specific
+rule and evidence for any exception. Stay within this role's tool permissions.
+Choose names from the domain. Remove redundant wrappers, placeholder behavior
+and comments that restate the implementation. Keep reasons and invariants.

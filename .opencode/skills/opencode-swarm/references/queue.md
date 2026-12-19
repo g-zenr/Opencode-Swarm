@@ -31,7 +31,8 @@ first call. Optional flags `--jobs 4 --writers 2` change the proposed batch.
 The helper only calculates eligible work. It does no locking, launching, file
 access control or model selection. Recheck actual file ownership and account
 limits before using the native subagent tool. If Python is absent, use the same
-dependency and ownership rules manually for small builds. The demo requires Python.
+dependency and ownership rules manually for small builds. The demo and final build evidence check require Python. Without Python or an
+allowed local evidence file, report PARTIAL or BLOCKED.
 
 Use `progress.md` beside the plan. Record the goal, starting commit, initial
 edits, contract, model constraints, intended checks and scope before dispatch.

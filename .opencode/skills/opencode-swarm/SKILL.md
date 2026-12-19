@@ -1,6 +1,6 @@
 ---
 name: opencode-swarm
-description: Coordinate an explicit OpenCode coding swarm for a feature, bug, audit, plan, demo or interrupted run. Split independent tasks, constrain edits, test behavior and obtain fresh review. Use for /swarm or an explicit request for this workflow.
+description: Coordinate an explicit OpenCode coding swarm for a feature, bug, audit, quality check, plan, demo or interrupted run. Split independent tasks, constrain edits, test behavior and obtain fresh review. Use for /swarm or an explicit request for this workflow.
 ---
 
 # OpenCode swarm
@@ -13,8 +13,16 @@ With no goal, show the modes and suggest `/swarm demo`. Do not start work.
 
 ## Choose the mode
 
+For every mode except demo, read [the standards router](references/standards.md).
+Use the applicable standards before planning assignments. For the demo use
+the core principles but follow the isolated demo checks instead of the Git gate.
+If a mode needs a goal or run path and it is missing, show a usage example.
+
+- **check** — Run the read-only static scan in the standards router against
+  HEAD, inspect each warning and report coverage gaps. No repairs, saved state,
+  model changes or delegation are required. Never present SCANNED as build PASS.
 - **demo** — Follow [the inventory exercise](references/demo.md) exactly. Its
-  two isolated modules are the sole exception to the one-writer default.
+  two isolated modules use independent writers.
 - **plan GOAL** — Inspect and return a task graph, risks, test commands and
   estimated waves. No edits, checks with side effects or saved plans.
 - **audit GOAL** — Assign independent read-only investigations. Reconcile
@@ -54,8 +62,8 @@ Do not publish, push, deploy, migrate live data or discard work as part of this 
 2. **Investigate selectively.** Use `swarm-scout` for separate questions such as
    current behavior and failure coverage. Skip extra scouts for a clear change.
    Send each child only its objective, relevant paths, constraints, acceptance
-   case and expected response. Include task IDs. Resolve conflicting reports
-   through direct observation before assigning writes.
+   case, standards and expected response. Include task IDs. Resolve conflicting
+   reports through direct observation before assigning writes.
 3. **Plan ownership.** Define prerequisites, exact writable files, expected
    behavior and a verification command for each unit. Use the
    [queue protocol](references/queue.md) for multi-wave work and checkpoints.
@@ -75,14 +83,19 @@ Do not publish, push, deploy, migrate live data or discard work as part of this 
    Run relevant regression, type, lint, build and integration checks available
    in this repo. Exercise the real user path where feasible. Distinguish existing
    failures and missing prerequisites from regressions. Do not mute tests.
+   Run the static scan and reconcile its suggested skills with the actual scope.
+   Revisit any newly applicable standards before the independent review.
 7. **Review independently.** Send a fresh `swarm-reviewer` the original goal,
    baseline, changed paths, relevant diff and acceptance checks. Withhold
-   builder conclusions. Ask for a counterexample and a scope check. Reproduce
-   material findings, repair and rerun affected checks. Review the final revision.
+   builder conclusions. Supply the relevant standards and open scan findings.
+   Ask for a counterexample and a scope check. Run the counterexample yourself.
+   Reproduce findings, repair and rerun affected checks. Review the final diff.
    If a second fix fails for the same reason, test the underlying assumption
    directly. Stop after two repair rounds per task. Turn repeatable failure modes
    into a focused regression test or a narrow automated check.
-8. **Close.** Report PASS only for verified behavior, completed required checks,
+8. **Close.** Complete the standards router's evidence check for build and
+   build-resume. Require VERIFIED_RECORD and report which standards were used.
+   Report PASS only for verified behavior, completed required checks,
    actual delegation and a clean independent review of the final changes.
    Use PARTIAL for incomplete evidence, BLOCKED for unavailable prerequisites,
    FAIL for a demonstrated remaining defect. Include changed paths, commands

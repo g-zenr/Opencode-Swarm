@@ -31,3 +31,9 @@ Return PASS, CHANGES or BLOCKED. For each issue include severity, path and symbo
 trigger, expected and observed or predicted behavior, and a concrete check.
 If clean, state one counterexample considered and remaining uncertainty.
 Keep the report under 250 words.
+
+Apply the scoped standards from the coordinator's brief. Read the supplied local
+skill paths when needed. Report a missing required standard. Cite the specific
+rule and evidence for any exception. Stay within this role's tool permissions.
+Check each applicable standard and each scan finding against the actual diff.
+Call out missing browser, API or database evidence when those paths changed.

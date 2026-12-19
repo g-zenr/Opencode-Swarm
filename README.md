@@ -1,4 +1,4 @@
-# OpenCode Swarm
+# OpenCode Swarm v2
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and asks a fresh reviewer to challenge the result.
@@ -48,13 +48,57 @@ trusted checkout. Repeat runs leave earlier exercises intact. The **offline**
 unit tests exercise the planner and checker without any model calls. The
 **live** demo uses your active provider and consumes its allowance.
 
+## V2 quality checks
+
+Use `/swarm check` for a read-only review of working changes against HEAD.
+Use `/swarm audit` with a specific question to examine existing code even
+when the working tree is clean. Use `/swarm build` to implement a change and
+collect evidence. The [routing guide](.opencode/skills/opencode-swarm/references/standards.md)
+maps tasks to checks. The 12 specialist skills are short instructions that
+the coordinator selects as needed. They require no additional model sessions
+of their own.
+
+| Work | Skills |
+| --- | --- |
+| Every build | [Poteto mode](.opencode/skills/poteto-mode/SKILL.md), [anti-AI-slop](.opencode/skills/anti-ai-slop/SKILL.md), [coding standards](.opencode/skills/coding-standards/SKILL.md), [test engineering](.opencode/skills/test-engineering/SKILL.md), [independent QA](.opencode/skills/independent-qa/SKILL.md) |
+| User interfaces | [Frontend standards](.opencode/skills/frontend-standards/SKILL.md) |
+| Services and data | [Backend standards](.opencode/skills/backend-standards/SKILL.md), [database standards](.opencode/skills/database-standards/SKILL.md), [security review](.opencode/skills/security-review/SKILL.md) |
+| Design and improvement | [Architecture](.opencode/skills/architecture-review/SKILL.md), [performance](.opencode/skills/performance-review/SKILL.md), [reflection](.opencode/skills/reflection/SKILL.md) |
+
+### Try the checker without spending credits
+
+From the repository root run the two commands below. The first exercises the
+checker against temporary Git repositories, including a broken checkout button
+and an API that returns success on failure. It then verifies corrected samples.
+The second scans your current changes. A fresh clone should report NO_CHANGES.
+
+```powershell
+python -m unittest discover -s tests -p test_quality.py -v
+python .opencode/skills/opencode-swarm/scripts/quality.py
+```
+
+The scanner reports file, line, severity and rule. It blocks patterns such as
+empty inline handlers, placeholder links, exclusive tests and selected swallowed
+errors. Vague names, narrative comments, skipped tests and type escapes trigger
+review. These are limited heuristics. A reviewer still checks design quality,
+security, actual behavior and evidence. Existing local linters and tests still run.
+
+For builds the coordinator records a separate review for the changed files.
+The evidence check rejects stale revisions, self-review and missing skill results.
+It validates the record's structure. It cannot establish that the reported test
+runs happened. For measured thresholds request `/swarm build Use strict QA for
+this change ...`. Strict mode needs actual coverage, mutation and acceptance
+reports. See the routing guide for JSON fields and CLI options.
+
 ## Use the skill in another repository
 
 Copy the following entries into the same relative locations in your project's
 `.opencode` directory. Preserve existing files and resolve any name collisions
-before copying. Add `/swarm-runs/` to the destination's `.gitignore`.
+before copying. An existing skill named `poteto-mode` may be shadowed by
+the local version. Preserve your existing installation and reconcile any conflicts.
+Add `/swarm-runs/` to the destination's `.gitignore`.
 
-- [skills/opencode-swarm/](.opencode/skills/opencode-swarm/) including its scripts and references
+- [skills/](.opencode/skills/) including all 13 skill directories, scripts and references
 - [commands/swarm.md](.opencode/commands/swarm.md)
 - [agents/swarm-scout.md](.opencode/agents/swarm-scout.md), [agents/swarm-builder.md](.opencode/agents/swarm-builder.md) and [agents/swarm-reviewer.md](.opencode/agents/swarm-reviewer.md)
 
@@ -94,14 +138,21 @@ coordinator rechecks the working tree and evidence before continuing.
 
 ## Design and extension points
 
-These are original OpenCode instructions informed by three public engineering
-approaches. No upstream plugin or second model subscription is required.
+These are original OpenCode instructions informed by published engineering
+practices. No upstream plugin or second model subscription is required.
 
 | Source | Practice here |
 | --- | --- |
 | [Lauren Tan (poteto), pstack](https://github.com/cursor/plugins/tree/main/pstack) and [poteto-mode](https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/SKILL.md) | Trace the cause, keep the change small, separate writers and turn repeat failures into checks. |
 | [Matt Pocock, engineering skills](https://github.com/mattpocock/skills) | Drive one observable behavior through a failing test, a fix and a refactor. Review the change against the requirement and code quality. |
 | [Anthropic, multi-agent engineering](https://www.anthropic.com/engineering/multi-agent-research-system) | Give each child a distinct question, evidence requirements and a small context. Keep integration with the lead. |
+
+Further influences include [the Google review guide](https://google.github.io/eng-practices/review/reviewer/looking-for.html),
+[Kent Beck's TDD cycle as described by Martin Fowler](https://martinfowler.com/bliki/TestDrivenDevelopment.html),
+[Simon Willison on red/green testing](https://simonwillison.net/guides/agentic-engineering-patterns/red-green-tdd/),
+[OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+and [OpenAI on encoding engineering constraints](https://openai.com/index/harness-engineering/).
+The local Poteto skill is an independent interpretation. It does not install upstream pstack.
 
 Change the role prompts under `.opencode/agents`, routing in `SKILL.md` or
 batch selection in `scripts/waves.py`. Add a failure case to
