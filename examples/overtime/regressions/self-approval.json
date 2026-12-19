@@ -1,0 +1,4 @@
+{
+  "events": ["employee.submit", "employee.approve"],
+  "expected": {"stage": "Pending", "payments": 0}
+}

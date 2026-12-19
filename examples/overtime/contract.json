@@ -1,0 +1,23 @@
+{
+  "initial": "Draft",
+  "states": {
+    "Draft":    {"stage": "Draft",    "payments": 0},
+    "Pending":  {"stage": "Pending",  "payments": 0},
+    "Rejected": {"stage": "Rejected", "payments": 0},
+    "Approved": {"stage": "Approved", "payments": 0},
+    "Paid":     {"stage": "Paid",     "payments": 1}
+  },
+  "events": [
+    "employee.submit", "employee.approve", "employee.cancel",
+    "leader.approve", "leader.reject", "otherTenant.approve",
+    "employee.pay", "payroll.pay", "unknown"
+  ],
+  "transitions": [
+    ["Draft", "employee.submit", "Pending"],
+    ["Pending", "employee.cancel", "Draft"],
+    ["Pending", "leader.approve", "Approved"],
+    ["Pending", "leader.reject", "Rejected"],
+    ["Rejected", "employee.submit", "Pending"],
+    ["Approved", "payroll.pay", "Paid"]
+  ]
+}

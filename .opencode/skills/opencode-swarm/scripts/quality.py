@@ -8,6 +8,8 @@ import re
 import subprocess
 import sys
 
+import guards
+
 CORE = {"poteto-mode", "anti-ai-slop", "coding-standards", "test-engineering", "independent-qa"}
 ROUTES = {
     "frontend-standards": r"\.(jsx|tsx|svelte|vue|html?|css|scss|less)$|/(web|ui|frontend|components|pages|views)/",
@@ -114,7 +116,13 @@ def inspect_tree(revision, required):
     paths = changed_paths(base)
     skills = CORE | set(required)
     digest = hashlib.sha256(base.encode())
-    findings = []
+    rules = guards.load_policy()
+    policy_changed = guards.POLICY.name in paths
+    if policy_changed and not rules:
+        raise ValueError("boundary policy removed")
+    findings = guards.inventory(rules)["findings"] if policy_changed else []
+    if rules:
+        digest.update(hashlib.sha256(guards.POLICY.read_bytes()).digest())
     for path in paths:
         target = Path(path)
         key = "/" + path.lower()
@@ -134,7 +142,10 @@ def inspect_tree(revision, required):
         digest.update(hashlib.sha256(data).digest())
         if target.suffix.lower() in SCRIPT:
             text = data.decode("utf-8-sig")
-            findings.extend(inspect_code(path, text, added_lines(base, path, text.count("\n") + 1)))
+            added = added_lines(base, path, text.count("\n") + 1)
+            findings.extend(inspect_code(path, text, added))
+            if rules and not policy_changed:
+                findings.extend(guards.violations(rules, path, text, added))
     if "database-standards" in skills or "backend-standards" in skills:
         skills.add("security-review")
     template = {"revision": digest.hexdigest(), "reviewer": "", "builders": [],
@@ -203,7 +214,7 @@ def main():
                             else "SCANNED" if report["files"] else "NO_CHANGES")
         print(json.dumps(report, indent=2, sort_keys=True))
         return int(bool(errors))
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "BLOCKED", "reason": str(error)}))
         return 2
 

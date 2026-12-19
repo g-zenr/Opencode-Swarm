@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Overtime request · Shiftbook</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header>
+    <span class="brand"><svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30">
+      <rect width="32" height="32" rx="8" fill="#175c50"/>
+      <path d="M8 21h8m-5-5h10m-5-5h8" stroke="white" stroke-width="3" stroke-linecap="round"/>
+    </svg>Shiftbook</span>
+    <span class="tag">Practice workspace</span>
+  </header>
+  <main>
+    <div class="intro"><p class="overline">Timekeeping &nbsp; / &nbsp; OT-042</p>
+      <h1>Overtime request</h1>
+      <p>Follow a sample shift from submission to payroll.</p>
+    </div>
+    <article>
+      <div class="row"><h2>Evening shift</h2><strong id="stage" role="status">Draft</strong></div>
+      <p>Assembly · Line 04</p>
+      <dl>
+        <div><dt>Shift date</dt><dd>14 Dec 2026</dd></div>
+        <div><dt>Overtime</dt><dd>17:00 – 19:00</dd></div>
+        <div><dt>Duration</dt><dd>2 hours</dd></div>
+        <div><dt>Payroll entries</dt><dd id="entries">0</dd></div>
+      </dl>
+      <div class="panel">
+        <h3 id="actor">Employee</h3>
+        <p id="hint"></p>
+        <div id="actions"></div>
+        <p id="message" role="alert"></p>
+      </div>
+    </article>
+    <footer>Sample data only. Changes stay in this tab.</footer>
+  </main>
+</body>
+</html>

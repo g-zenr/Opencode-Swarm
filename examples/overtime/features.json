@@ -1,0 +1,16 @@
+{
+  "entry": "ui/index.html",
+  "assets": ["ui/index.html", "ui/style.css", "ui/app.mjs", "domain/request.mjs"],
+  "viewports": {"desktop": [1280, 900], "mobile": [390, 844]},
+  "steps": [
+    {"name":"draft", "text":{"#stage":"Draft", "#entries":"0"}},
+    {"name":"submit", "keyboard":"Submit request", "text":{"#stage":"Pending"}},
+    {"name":"deny-self", "click":"Try self-approval", "text":{"#stage":"Pending", "#message":"The requester cannot approve this shift."}},
+    {"name":"reject", "click":"Reject", "text":{"#stage":"Rejected"}},
+    {"name":"resubmit", "click":"Resubmit", "text":{"#stage":"Pending"}},
+    {"name":"approve", "click":"Approve", "text":{"#stage":"Approved", "#entries":"0"}},
+    {"name":"pay", "click":"Record payment", "text":{"#stage":"Paid", "#entries":"1"}},
+    {"name":"retry", "click":"Retry payment", "text":{"#stage":"Paid", "#entries":"1", "#message":"Payment already recorded."}},
+    {"name":"reload", "reload":true, "text":{"#stage":"Paid", "#entries":"1"}}
+  ]
+}

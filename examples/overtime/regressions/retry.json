@@ -1,0 +1,4 @@
+{
+  "events": ["employee.submit", "leader.approve", "payroll.pay", "payroll.pay"],
+  "expected": {"stage": "Paid", "payments": 1}
+}

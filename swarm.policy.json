@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "pure-overtime-domain",
+      "files": ["examples/overtime/domain/*"],
+      "deny_imports": ["examples/overtime/ui/*", "node:*", "react", "react/*"],
+      "fix": "Keep the transition pure. Pass the event as data and handle rendering and storage in the caller."
+    },
+    {
+      "id": "browser-only-ui",
+      "files": ["examples/overtime/ui/*"],
+      "deny_imports": ["node:*", "examples/overtime/server/*"],
+      "fix": "Use the pure domain API. Never import a server adapter into the browser."
+    },
+    {
+      "id": "portable-swarm-scripts",
+      "files": [".opencode/skills/opencode-swarm/scripts/*"],
+      "deny_imports": ["examples", "examples/*", "tests", "tests/*"],
+      "fix": "Accept an adapter as input. Installed scripts must run without repository examples or tests."
+    }
+  ]
+}

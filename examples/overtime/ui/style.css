@@ -1,0 +1,33 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f6f3; color: #172f2a; font: 16px/1.5 system-ui, sans-serif; }
+header, .brand, .row, #actions { display: flex; align-items: center; gap: 10px; }
+header, .row { justify-content: space-between; }
+header { padding: 18px max(16px, 6vw); background: white; border-bottom: 1px solid #dce3dc; }
+.brand { font-weight: 750; letter-spacing: -.7px; font-size: 20px; }
+.tag, footer { font-size: 13px; color: #586b65; }
+main { width: min(680px, 92vw); margin: clamp(28px, 7vh, 72px) auto; }
+p, h1, h2, h3, dl, dd { margin: 0; }
+p, dt { color: #546560; }
+.overline, h3 { text-transform: uppercase; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: #175c50; }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.2; margin: 8px 0; letter-spacing: -.04em; }
+h2 { font-size: 21px; letter-spacing: -.02em; }
+article { background: white; border-radius: 16px; border: 1px solid #dce3dc; margin: 24px 0 14px; padding: clamp(18px, 4vw, 32px); }
+#stage { font-size: 13px; background: #e8efed; color: #175c50; padding: 5px 12px; border-radius: 20px; }
+#stage[data-stage="Pending"] { background: #fff1ce; color: #785000; }
+#stage[data-stage="Rejected"] { background: #ffe8e2; color: #94351b; }
+dl { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; padding: 24px 0; }
+dt { font-size: 13px; }
+dd { font-weight: 600; font-size: 15px; }
+.panel { border-top: 1px solid #dce3dc; padding-top: 22px; }
+#hint { margin: 6px 0 16px; font-size: 15px; }
+#actions { flex-wrap: wrap; }
+button { background: white; color: #175c50; font: 600 14px system-ui; border: 1px solid #a4bab2; padding: 0 16px; min-height: 44px; border-radius: 8px; cursor: pointer; }
+button:first-child { background: #175c50; color: white; border-color: #175c50; }
+button:hover { box-shadow: inset 0 0 0 2px #7fae9b; }
+button:focus-visible { outline: 3px solid #347acc; outline-offset: 3px; }
+#message:not(:empty) { margin-top: 14px; color: #94351b; }
+@media (max-width: 590px) {
+  dl { grid-template-columns: repeat(2,1fr); }
+  #actions button { width: 100%; }
+  .tag { font-size: 11px; }
+}
