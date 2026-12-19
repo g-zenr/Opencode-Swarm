@@ -1,0 +1,8 @@
+/swarm-runs/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+.opencode/node_modules/
