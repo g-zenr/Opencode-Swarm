@@ -103,3 +103,15 @@ import { load } from '../client/orders'
         self.run_gate(0)
         self.write("core/test.py", "from ui import page\n")
         self.run_gate(1)
+
+    def test_qualified_alias_under_a_denied_namespace(self):
+        self.rules[1]["deny_imports"] = ["ui/*"]
+        self.policy()
+        self.write("core/orders.py", "from ui import orders as orders_ui\n")
+        self.assertEqual(len(self.run_gate(1)["findings"]), 1)
+
+    def test_explicit_bare_node_dependency(self):
+        self.write("ui/start.ts", "import { readFile } from 'fs/promises'\n")
+        self.rules[0]["deny_imports"].append("fs/*")
+        self.policy()
+        self.run_gate(1)

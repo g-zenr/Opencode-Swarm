@@ -61,9 +61,8 @@ def imports(path, source):
                     module = posixpath.normpath(posixpath.join(folder, "../" * (node.level - 1), module))
                 if node.module:
                     yield node.lineno, module
-                else:
-                    for alias in node.names:
-                        yield alias.lineno, posixpath.join(module, alias.name)
+                for alias in node.names:
+                    yield alias.lineno, posixpath.join(module, alias.name)
         return
     recent = []
     line, offset = 1, 0
@@ -87,11 +86,14 @@ def violations(rules, path, source, added=None):
     applicable = [rule for rule in rules if any(fnmatchcase(path, p) for p in rule["files"])]
     if not applicable or Path(path).suffix.lower() not in SUPPORTED:
         return
+    reported = set()
     for line, spec in imports(path, source):
         if added is not None and line not in added:
             continue
         for rule in applicable:
-            if any(fnmatchcase(spec, p) for p in rule["deny_imports"]):
+            key = (line, rule["id"])
+            if key not in reported and any(fnmatchcase(spec, p) for p in rule["deny_imports"]):
+                reported.add(key)
                 yield dict(path=path, line=line, rule=rule["id"], severity="block", fix=rule["fix"])
 
 

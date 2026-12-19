@@ -1,12 +1,12 @@
-# OpenCode Swarm v2
+# OpenCode Swarm v3
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and asks a fresh reviewer to challenge the result.
-Start with two independent fixes in a disposable inventory example.
+Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
 
 ## Try it on Windows
 
-Use OpenCode **v2**, Python **3.10+** and Git. The Python utilities use only the
+Use OpenCode **v2**, Python **3.10+** and Git. The basic demo and offline Python tests use only the
 standard library. From PowerShell run
 
 ```powershell
@@ -48,7 +48,81 @@ trusted checkout. Repeat runs leave earlier exercises intact. The **offline**
 unit tests exercise the planner and checker without any model calls. The
 **live** demo uses your active provider and consumes its allowance.
 
-## V2 quality checks
+## Verify the sample workflow
+
+V3 adds executable checks for module boundaries, workflow transitions and
+browser behavior. In this clone, use `/swarm verify` after installing the
+optional tools below. To try the checks without spending model credits, run
+the same scripts directly. Use Node.js 22+ for the model and Python 3.10+
+with Playwright for the browser. In PowerShell at the repository root run
+
+```powershell
+python .opencode/skills/opencode-swarm/scripts/guards.py
+node --test tests/model.test.mjs
+node .opencode/skills/opencode-swarm/scripts/model.mjs examples/overtime/contract.json examples/overtime/domain/request.mjs examples/overtime/regressions
+```
+
+For browser testing use an isolated environment. Activate it before opening
+OpenCode so the session can find Playwright.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r examples/overtime/requirements.txt
+python -m playwright install chromium
+python .opencode/skills/opencode-swarm/scripts/browser.py examples/overtime/features.json
+```
+
+The [overtime example](examples/overtime/) uses synthetic identity labels and
+tab-local data. No real payroll, authentication or database is connected.
+The independent [contract](examples/overtime/contract.json) specifies the
+allowed transitions. Every other declared event must preserve the state.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Pending: Submit
+    Pending --> Draft: Cancel
+    Pending --> Rejected: Reject
+    Rejected --> Pending: Resubmit
+    Pending --> Approved: Approve
+    Approved --> Paid: Record once
+```
+
+| Check | What the example exercises |
+| --- | --- |
+| [Boundary rules](swarm.policy.json) | A self-contained domain module, browser-only imports and portable skill scripts |
+| [State checker](.opencode/skills/opencode-swarm/scripts/model.mjs) | Five states × nine events, including unauthorized actions and payroll retries |
+| Generated traces | 256 reproducible sequences of 32 events. Change the seed with `--seed 17` |
+| [Regression cases](examples/overtime/regressions/) | Self-approval is refused and a duplicate payment leaves one entry |
+| [Browser journey](examples/overtime/features.json) | Nine checkpoints on desktop and mobile, including keyboard submission, rejection, retry and reload |
+
+The browser driver writes screenshots and a checksum report to a new
+`swarm-runs/browser-*` folder. GitHub Actions publishes the synthetic
+`overtime-ui` artifact for seven days. The default run checks text, CSS and
+layout. To require identical pixels, add `--baseline PATH` pointing to an
+approved run in an identical environment. The comparison uses exact PNG bytes.
+
+### Turn a discovered defect into a permanent check
+
+1. Reproduce with the original input and seed. Prefer removing the invalid
+   choice from the API. Add a targeted lint or import rule when appropriate.
+2. For a new state mismatch, repeat the model command with
+   `--save swarm-runs/new-case.json` after creating the local run folder.
+   Review the expected outcome independently. The runner refuses to overwrite.
+3. Copy a confirmed case to the regression folder, prove the old version fails,
+   then repair the implementation. The next run replays the saved case.
+   The CLI test demonstrates the entire cycle using a deliberately faulty adapter.
+4. Keep both a failing example and a valid alternative for any new rule.
+   Inspect existing debt with the full boundary inventory before increasing
+   automation. Changes to the policy trigger a full scan.
+
+Use the [verification guide](.opencode/skills/opencode-swarm/references/verification.md)
+to adapt the checks. These results cover the declared finite model and sample
+screens. Real applications still need their own tests for identity, persistence,
+concurrency and client/server behavior. Run only trusted adapters and fixtures.
+
+## Quality checks
 
 Use `/swarm check` for a read-only review of working changes against HEAD.
 Use `/swarm audit` with a specific question to examine existing code even
@@ -102,6 +176,11 @@ Add `/swarm-runs/` to the destination's `.gitignore`.
 - [commands/swarm.md](.opencode/commands/swarm.md)
 - [agents/swarm-scout.md](.opencode/agents/swarm-scout.md), [agents/swarm-builder.md](.opencode/agents/swarm-builder.md) and [agents/swarm-reviewer.md](.opencode/agents/swarm-reviewer.md)
 
+Define your own `swarm.policy.json` at the Git root for import checks. Adapt
+the feature map, adapter, contract and CI commands to the target application.
+Do not copy the example business rules into production. The verification guide
+documents the input formats and limits.
+
 Start with a clean feature branch. Use synthetic fixtures for private applications.
 Start a fresh OpenCode session there and choose one request.
 
@@ -152,6 +231,8 @@ Further influences include [the Google review guide](https://google.github.io/en
 [Simon Willison on red/green testing](https://simonwillison.net/guides/agentic-engineering-patterns/red-green-tdd/),
 [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
 and [OpenAI on encoding engineering constraints](https://openai.com/index/harness-engineering/).
+The v3 focus on executable constraints and runtime evidence draws on
+[Lauren Tan's AI Engineer talk](https://ai.engineer/code/2026/talks/lauren-tan).
 The local Poteto skill is an independent interpretation. It does not install upstream pstack.
 
 Change the role prompts under `.opencode/agents`, routing in `SKILL.md` or

@@ -18,6 +18,10 @@ the component that owns each invariant, mutable resource and side effect.
 - For parallel work agree on contracts first. Give shared artifacts a single
   owner. Isolate tests and serialize on shared mutable state.
 
+For projects with swarm.policy.json, run the import inventory from the coordinator.
+Add a project-specific constraint only after checking a forbidden example and
+the supported alternative. Trace indirect dependencies with the host analyzer.
+
 ## Evidence
 
 Report the selected boundary, reason, caller impact, compatibility check and

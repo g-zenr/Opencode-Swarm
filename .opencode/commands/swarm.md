@@ -1,5 +1,5 @@
 ---
-description: Build, audit, plan, check quality, resume or run the swarm demo
+description: Build, audit, plan, check quality, verify, resume or run the swarm demo
 subagent: false
 ---
 

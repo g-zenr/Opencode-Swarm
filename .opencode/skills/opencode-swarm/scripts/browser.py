@@ -20,7 +20,10 @@ def require(condition, message):
 
 def read_map(file):
     plan = json.loads(file.read_text(encoding="utf-8-sig"))
-    require(set(plan) == {"entry", "assets", "viewports", "steps"}, "invalid feature map")
+    require(set(plan) - {"visual"} == {"entry", "assets", "viewports", "steps"}, "invalid feature map")
+    for selector, properties in plan.get("visual", {}).items():
+        require(selector and isinstance(properties, dict) and properties and
+                all(isinstance(value, str) and value for value in properties.values()), "invalid CSS check")
     root = file.resolve().parent
     assets = {}
     for name in plan["assets"]:
@@ -85,6 +88,11 @@ def exercise(page, plan, assets, label, out, baseline):
             field = page.locator(selector)
             expect(field).to_be_visible()
             expect(field).to_have_text(expected)
+        for selector, properties in plan.get("visual", {}).items():
+            element = page.locator(selector)
+            expect(element).to_be_visible()
+            for prop, value in properties.items():
+                expect(element).to_have_css(prop, value)
         require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {name}")
         require(page.evaluate("""() => [...document.querySelectorAll('button')].every(el => {
           const r = el.getBoundingClientRect()

@@ -2,6 +2,11 @@
   "entry": "ui/index.html",
   "assets": ["ui/index.html", "ui/style.css", "ui/app.mjs", "domain/request.mjs"],
   "viewports": {"desktop": [1280, 900], "mobile": [390, 844]},
+  "visual": {
+    "h1": {"font-weight": "700"},
+    "article": {"background-color": "rgb(255, 255, 255)", "border-radius": "16px"},
+    "#actions button:first-child": {"background-color": "rgb(23, 92, 80)", "min-height": "44px"}
+  },
   "steps": [
     {"name":"draft", "text":{"#stage":"Draft", "#entries":"0"}},
     {"name":"submit", "keyboard":"Submit request", "text":{"#stage":"Pending"}},

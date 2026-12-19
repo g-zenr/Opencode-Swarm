@@ -17,6 +17,10 @@ requirement, environment failure or coordination error.
   a proposed follow-up. Do not silently rewrite the agent's own instructions,
   change global settings or add permanent rules for a one-off event.
 
+For a reproducible model mismatch, capture its trace using the model checker's
+--save option in a private run directory. Review the expected outcome, then
+preserve the smallest confirmed failure as a regression case during a build.
+
 ## Evidence
 
 Report failure, cause, preventive change, negative and positive controls, and

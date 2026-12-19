@@ -56,10 +56,14 @@ export function verify(spec, adapter, regressions = [], seed = 2026) {
     requireThat(same(actual, example.expected), "regression failed for " + example.events.join(", "))
   }
 
-  const check = (actual, expected, trace) => {
-    if (!same(actual, expected)) {
-      const error = new Error("unexpected state after " + trace.join(", "))
-      error.example = { events: trace, expected }
+  const checkedStep = (state, event, expected, trace) => {
+    try {
+      const result = advance(state, event)
+      requireThat(same(result, expected), "unexpected state")
+      return result
+    } catch (cause) {
+      const error = new Error(`${cause.message} after ${trace.join(", ")}`, { cause })
+      error.example = { events: [...trace], expected }
       throw error
     }
   }
@@ -72,8 +76,7 @@ export function verify(spec, adapter, regressions = [], seed = 2026) {
     for (const event of events) {
       const target = next(name, event)
       const path = [...trace, event]
-      const result = advance(structuredClone(state), event)
-      check(result, states[target], path)
+      const result = checkedStep(structuredClone(state), event, states[target], path)
       pairs++
       if (target === name) unchanged++
       if (!visited.has(target)) {
@@ -95,8 +98,7 @@ export function verify(spec, adapter, regressions = [], seed = 2026) {
       const event = events[Math.floor(random / 2 ** 32 * events.length)]
       trace.push(event)
       name = next(name, event)
-      state = advance(state, event)
-      check(state, states[name], trace)
+      state = checkedStep(state, event, states[name], trace)
     }
   }
   return { states: visited.size, pairs, unchanged, seed, traces, stepsPerTrace: 32,

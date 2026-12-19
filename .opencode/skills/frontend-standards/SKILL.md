@@ -26,6 +26,10 @@ the task. Respect the product's visual language.
   and with a failed response. Compare before/after screenshots or visual baselines
   when appearance matters. Verify persistence by reloading the affected record.
 
+For static fixtures, name the critical screens and actions in a feature map.
+Check visible results, layout, focus and reload at each size. Compare against
+the approved baseline when available. Never auto-approve a changed screenshot.
+
 ## Evidence
 
 Report route, viewport sizes, action, expected and observed result, keyboard and

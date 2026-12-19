@@ -74,6 +74,9 @@ commands that change state. The isolated demo has its own acceptance criteria.
 
 ## Limits
 
+When a repository supplies `swarm.policy.json`, added imports are checked
+against its rules. Editing the policy requests a full inventory. A deleted policy
+requires review. See [verification](verification.md) for syntax and limitations.
 The checker inspects final working files against a Git base, including staged,
 unstaged and untracked non-ignored files. It does not inspect ignored outputs,
 intermediate commits or index-only differences reverted in the working tree.

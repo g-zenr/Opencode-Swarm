@@ -24,6 +24,10 @@ layer that faithfully reproduces the risk.
 - Explain flaky failures, skipped cases and pre-existing failures. Never hide
   them by filtering out tests, reducing thresholds or retrying until green.
 
+For finite workflows list independent state values and permitted edges.
+Include denied actors and retries. Replay saved failure sequences first and
+check every declared state/event pair. Exercise the real persistence layer separately.
+
 ## Evidence
 
 Return a requirement-to-test map and focused red/green results, plus applicable

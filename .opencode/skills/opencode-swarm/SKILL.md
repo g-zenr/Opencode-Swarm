@@ -1,6 +1,6 @@
 ---
 name: opencode-swarm
-description: Coordinate an explicit OpenCode coding swarm for a feature, bug, audit, quality check, plan, demo or interrupted run. Split independent tasks, constrain edits, test behavior and obtain fresh review. Use for /swarm or an explicit request for this workflow.
+description: Coordinate an explicit OpenCode coding swarm for a feature, bug, audit, quality check, verification, plan, demo or interrupted run. Split independent tasks, constrain edits, test behavior and obtain fresh review. Use for /swarm or an explicit request for this workflow.
 ---
 
 # OpenCode swarm
@@ -18,9 +18,13 @@ Use the applicable standards before planning assignments. For the demo use
 the core principles but follow the isolated demo checks instead of the Git gate.
 If a mode needs a goal or run path and it is missing, show a usage example.
 
+- **verify** — Follow [executable verification](references/verification.md).
+  Run the applicable local checks, collect artifacts and report observed outcomes.
+  Do not edit source, start a swarm, deploy, commit or automatically repair.
 - **check** — Run the read-only static scan in the standards router against
   HEAD, inspect each warning and report coverage gaps. No repairs, saved state,
   model changes or delegation are required. Never present SCANNED as build PASS.
+  If a policy exists, report the changed-file boundary results.
 - **demo** — Follow [the inventory exercise](references/demo.md) exactly. Its
   two isolated modules use independent writers.
 - **plan GOAL** — Inspect and return a task graph, risks, test commands and
@@ -85,6 +89,9 @@ Do not publish, push, deploy, migrate live data or discard work as part of this 
    failures and missing prerequisites from regressions. Do not mute tests.
    Run the static scan and reconcile its suggested skills with the actual scope.
    Revisit any newly applicable standards before the independent review.
+   Follow [executable verification](references/verification.md) for configured
+   boundaries, affected state contracts and relevant browser workflows.
+   Store the observed output and artifact paths with the QA record.
 7. **Review independently.** Send a fresh `swarm-reviewer` the original goal,
    baseline, changed paths, relevant diff and acceptance checks. Withhold
    builder conclusions. Supply the relevant standards and open scan findings.

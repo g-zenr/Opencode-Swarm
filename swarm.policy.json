@@ -3,8 +3,8 @@
     {
       "id": "pure-overtime-domain",
       "files": ["examples/overtime/domain/*"],
-      "deny_imports": ["examples/overtime/ui/*", "node:*", "react", "react/*"],
-      "fix": "Keep the transition pure. Pass the event as data and handle rendering and storage in the caller."
+      "deny_imports": ["*"],
+      "fix": "Keep this small example domain self-contained and free of imports. Pass the event as data and handle rendering and storage in the caller."
     },
     {
       "id": "browser-only-ui",

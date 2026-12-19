@@ -50,3 +50,43 @@ test("reject mutation of the input", () => {
     return state
   })), /mutat/)
 })
+
+test("a thrown error still includes a replayable expected outcome", () => {
+  const broken = adapter((state, event) => {
+    if (event === "unknown") throw new Error("unsupported event")
+    return request.step(state, event)
+  })
+  assert.throws(() => verify(spec, broken), error => {
+    assert.deepEqual(error.example, { events: ["unknown"], expected: spec.states.Draft })
+    return true
+  })
+})
+
+test("CLI writes a failure case once and replays the same file after repair", async t => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join, resolve } = await import("node:path")
+  const { spawnSync } = await import("node:child_process")
+  const { pathToFileURL } = await import("node:url")
+  const folder = mkdtempSync(join(tmpdir(), "swarm-case-"))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const sample = resolve("examples/overtime")
+  const good = join(sample, "domain/request.mjs")
+  const bad = join(folder, "missed-tenant-check.mjs")
+  writeFileSync(bad, `
+    import * as api from "${pathToFileURL(good).href}"
+    export const initial = api.initial
+    export const step = (state, event) => api.step(state, event === "otherTenant.approve" ? "leader.approve" : event)
+  `)
+  const file = join(folder, "tenant.json")
+  const command = (adapterPath, ...extra) => spawnSync(process.execPath,
+    [".opencode/skills/opencode-swarm/scripts/model.mjs", join(sample, "contract.json"),
+      adapterPath, folder, ...extra], { encoding: "utf8" })
+  const failing = command(bad, "--save", file)
+  assert.equal(failing.status, 1)
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).events, ["employee.submit", "otherTenant.approve"])
+  assert.match(command(bad).stderr, /regression failed/)
+  const success = command(good)
+  assert.equal(success.status, 0, success.stderr)
+  assert.equal(JSON.parse(success.stdout).regressions, 1)
+})
