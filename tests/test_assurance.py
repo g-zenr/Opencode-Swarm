@@ -162,3 +162,18 @@ class Assurance(unittest.TestCase):
             (folder / "001-solo.txt").write_text("changed")
             with self.assertRaises(ValueError):
                 evaluate.compare(sample, rows, folder)
+
+    def test_demo_with_aliased_working_directory(self):
+        import demo
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            original = Path.cwd()
+            try:
+                os.chdir(temp)
+                alias = Path(temp) / "swarm-runs" / ".."
+                with patch.object(Path, "cwd", return_value=alias):
+                    folder = demo.new_run()
+                self.assertEqual(folder.parent, Path("swarm-runs"))
+                self.assertTrue((folder / "plan.json").is_file())
+            finally:
+                os.chdir(original)

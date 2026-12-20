@@ -1,6 +1,6 @@
 """Run unittest with line attribution limited to the declared Python change set."""
 import ast
-from functools import partial
+from functools import lru_cache, partial
 import inspect
 import json
 import os
@@ -11,7 +11,11 @@ import unittest
 
 
 def run(output, files, args):
-    targets = {os.path.normcase(os.path.abspath(path)): path for path in files}
+    @lru_cache(maxsize=4096)
+    def canonical(path):
+        return os.path.normcase(os.path.realpath(path))
+
+    targets = {canonical(path): path for path in files}
     # Importing a module of functions is not a call into its implementation.
     functions = {path for path in files if Path(path).is_file() and
                  any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
@@ -33,7 +37,7 @@ def run(output, files, args):
             filename = frame.f_code.co_filename
             if filename.startswith("<"):
                 return
-            path = targets.get(os.path.normcase(filename))
+            path = targets.get(canonical(filename))
             code = frame.f_code
             if not path or (path in functions and (
                     not code.co_flags & inspect.CO_OPTIMIZED or

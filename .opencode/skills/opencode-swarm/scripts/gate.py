@@ -102,7 +102,7 @@ def parse_result(kind, output, argv, existing):
                 "actions": sorted(actions),
                 "assets": [feature.as_posix()] + [(feature.parent / url[len(ORIGIN):]).as_posix()
                                                  for url in sorted(served)],
-                "count": len(expected), "report": report.relative_to(Path.cwd()).as_posix(),
+                "count": len(expected), "report": report.relative_to(Path.cwd().resolve()).as_posix(),
                 "sha256": digest(report.read_bytes())}
     data = json.loads(output)
     require(isinstance(data, dict), "expected a JSON object")
@@ -166,7 +166,7 @@ def run(args):
     require(not subprocess.run(["git", "check-ignore", "-q", "swarm-runs/probe"]).returncode,
             "ignore /swarm-runs/ before running checks")
     ROOT.mkdir(exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="proof-", dir=ROOT)).resolve().relative_to(Path.cwd())
+    folder = Path(tempfile.mkdtemp(prefix="proof-", dir=ROOT)).resolve().relative_to(Path.cwd().resolve())
     receipt = folder / "run.json"
     report = {"status": "FAIL", "receipt": receipt.as_posix(), "snapshot": start,
               "findings": scan["findings"], "checks": [], "skills": scan["skills"], "metrics": {}}

@@ -23,7 +23,7 @@ def new_run():
     if ROOT.is_symlink():
         raise ValueError("refusing a linked run directory")
     ROOT.mkdir(exist_ok=True)
-    folder = Path(tempfile.mkdtemp(prefix="demo-", dir=ROOT)).resolve().relative_to(Path.cwd())
+    folder = Path(tempfile.mkdtemp(prefix="demo-", dir=ROOT)).resolve().relative_to(Path.cwd().resolve())
     tasks = []
     for filename, source in STARTERS.items():
         path = folder / filename
