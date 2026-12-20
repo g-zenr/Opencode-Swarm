@@ -108,6 +108,14 @@ def inspect_code(path, text, added):
         yield dict(path=path, line=error.lineno, rule="python-syntax", severity="block")
         return
     for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            names = set()
+            for item in node.body:
+                if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if item.name in names and item.lineno in added and not item.decorator_list:
+                    yield dict(path=path, line=item.lineno, rule="shadowed-function", severity="review")
+                names.add(item.name)
         if not isinstance(node, ast.ExceptHandler) or len(node.body) != 1:
             continue
         body = node.body[0]
@@ -165,7 +173,9 @@ def inspect_tree(revision, required):
                 findings.extend(guards.violations(rules, path, text, added))
     if "database-standards" in skills or "backend-standards" in skills:
         skills.add("security-review")
-    template = {"revision": digest.hexdigest(), "reviewer": "", "builders": [],
+    template = {"reviews": {name: {"reviewer": "", "status": "PENDING", "evidence": ""}
+                            for name in ("specification", "quality", "integration")},
+                "revision": digest.hexdigest(), "reviewer": "", "builders": [],
                 "checks": {k: {"status": "PENDING", "evidence": ""} for k in sorted(skills)},
                 "metrics": dict.fromkeys(METRICS)}
     return dict(base=base, files=paths, skills=sorted(skills), findings=findings, template=template)

@@ -10,7 +10,7 @@ import tempfile
 import time
 
 import quality
-from evidence import coverage, digest, measurement, read_metrics, require
+from evidence import coverage, digest, measurement, read_metrics, require, validate_reviews
 
 MANIFEST = Path("swarm.checks.json")
 ROOT = Path("swarm-runs")
@@ -122,10 +122,19 @@ def execute(check, out, timeout, scan):
         argv[0] = sys.executable
     if check["kind"] == "browser" and os.environ.get("SWARM_CHROMIUM"):
         argv += ["--browser", os.environ["SWARM_CHROMIUM"]]
+    trace = None
+    if check["kind"] == "unittest" and any(f.endswith(".py") for f in scan["files"]):
+        offset = 2 if argv[1:2] == ["-B"] else 1
+        require(argv[0] == sys.executable and argv[offset:offset + 2] == ["-m", "unittest"],
+                "Python trace requires python -m unittest")
+        trace = out / (check["id"] + ".lines.json")
+        files = [f for f in scan["files"] if f.endswith(".py")]
+        argv = [sys.executable, "-B", str(Path(__file__).with_name("trace_cases.py")),
+                str(trace), json.dumps(files), *argv[offset + 2:]]
     existing = {p.resolve() for p in ROOT.glob("browser-*")}
     start = time.monotonic()
     log = out / (check["id"] + ".log")
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "NO_COLOR": "1"}
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "NO_COLOR": "1", "SWARM_GATE": "1"}
     if check["kind"] == "metrics":
         artifact, request = measurement(check, out, scan)
         env.update(SWARM_REPORT=str(artifact.resolve()), SWARM_MEASUREMENT=json.dumps(request))
@@ -144,6 +153,9 @@ def execute(check, out, timeout, scan):
         return details
     details.update(parse_result(check["kind"], raw.decode("utf-8", "replace").replace("\r\n", "\n"),
                                 argv, existing))
+    if trace:
+        raw = trace.read_bytes()
+        details.update(executed=json.loads(raw), report=trace.as_posix(), sha256=digest(raw))
     return details
 
 
@@ -172,6 +184,7 @@ def run(args):
             require(isinstance(record, dict), "malformed review record")
             errors = quality.validate(record, scan["template"], args.strict)
             require(not errors, ", ".join(errors))
+            validate_reviews(record)
         for check in checks:
             report["running"] = check["id"]
             result = execute(check, folder, args.timeout, scan)
@@ -224,6 +237,7 @@ def main():
         # Keep the full case list in the receipt, without printing test names to CI logs.
         for check in result["checks"]:
             check.pop("cases", None)
+            check.pop("executed", None)
         print(json.dumps(result, indent=2))
         return int(result["status"] == "FAIL")
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

@@ -51,7 +51,14 @@ commands that change state. The isolated demo has its own acceptance criteria.
    Record the final revision fingerprint before review and after tests. Any
    change invalidates approval. Copy only the scan's `template` object into
    `swarm-runs/RUN/qa.json` using the edit tool. Supply distinct actual session
-   IDs in `builders` and `reviewer`. For each required ID replace PENDING with
+   IDs in `builders` and `reviewer`. Fill `reviews` from three distinct sessions
+   independent of every builder. Specification checks each requested outcome
+   and scope. Quality checks simplicity, failure behavior and standards.
+   Integration checks the combined change against real callers and reruns a
+   relevant case. Set `reviewer` to the integration reviewer. Each review
+   needs a unique observed result and its own status. If three reviewers are
+   unavailable, report the checks and leave release open.
+   For each required ID replace PENDING with
    PASS only after confirming its rules. Put a concise observed result, command
    or artifact reference and unresolved limitations in `evidence`. Missing or
    failed evidence must remain visible. Do not fabricate measures or identities.

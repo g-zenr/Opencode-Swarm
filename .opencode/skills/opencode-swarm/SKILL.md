@@ -17,7 +17,7 @@ For every mode except demo, read [the standards router](references/standards.md)
 Use the applicable standards before planning assignments. For the demo use
 the core principles but follow the isolated demo checks instead of the Git gate.
 For **init, assess, design, challenge, test, review, clean, benchmark, harden,
-overnight, status, stop, recover, learn and release**, follow the
+overnight, status, stop, recover, learn, evaluate and release**, follow the
 [operations guide](references/operations.md). Use its risk checklist for builds.
 Only explicit overnight or recover requests may launch the supervisor.
 If a mode needs a goal or run path and it is missing, show a usage example.
@@ -96,7 +96,9 @@ Do not publish, push, deploy, migrate live data or discard work as part of this 
    Follow [executable verification](references/verification.md) for configured
    boundaries, affected state contracts and relevant browser workflows.
    Store the observed output and artifact paths with the QA record.
-7. **Review independently.** Send a fresh `swarm-reviewer` the original goal,
+7. **Review independently.** For release, assign three separate `swarm-reviewer`
+   sessions to specification, quality and integration. They can run sequentially.
+   Give each the original goal,
    baseline, changed paths, relevant diff and acceptance checks. Withhold
    builder conclusions. Supply the relevant standards and open scan findings.
    Ask for a counterexample and a scope check. Run the counterexample yourself.

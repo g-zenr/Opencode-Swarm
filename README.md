@@ -1,25 +1,26 @@
-# OpenCode Swarm v5.0
+# OpenCode Swarm v6.0
 
 Run a small team from one OpenCode session. The coordinator gives each builder
-a specific file, runs the checks and asks a fresh reviewer to challenge the result.
+a specific file, runs the checks and uses separate specification, quality and integration reviews for release.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
 
-## What changed in 5.0
+## What changed in 6.0
 
-- Release decisions match changed files to passing cases from the current run.
-  The browser records requested assets and visible action outcomes. Strict
-  measurement reports are tied to a reviewed tool and the measured revision.
-- On quota failure, the supervisor retains successful read-only results and
-  waits for enough budget to verify the entire remaining wave.
-- The benchmark checks saved receipts, final Git trees, test counts and
-  interruptions before comparing repeated runs.
+- A release links Python tests to lines they actually executed. An unrelated
+  passing case can no longer approve a changed Python API by name alone.
+- Three reviewers must provide separate findings on the current revision.
+- Optional bounded repair and local regression reminders help the next run.
+  Existing model and spending limits still apply.
+- CI checks the packaged skills, deliberately breaks three sample payment
+  rules, exercises a browser through HTTP to SQLite and runs isolated checks.
+- [100 engineering scenarios](evals/scenarios.tsv) support a controlled comparison.
+  Prepare the three trial groups without using any provider credits.
 
-See [the release notes](docs/v5.0.md) for the migration from v4, the
-[completed audit](docs/v4.1-plan.md) and the limits of each check.
+See [setup, migration and evaluation](docs/v6.0.md) or [the v5 history](docs/v5.0.md).
 
 ## Start with the evidence
 
-V5 runs the project’s declared checks and records the revision, exit codes,
+The gate runs the project’s declared checks and records the revision, exit codes,
 test counts and artifact hashes. The optional supervisor uses detached Git
 worktrees to run a bounded queue. A passing wave leaves a **local candidate**
 for independent review. Nothing is deployed or merged.
@@ -117,6 +118,11 @@ python -m playwright install chromium
 python .opencode/skills/opencode-swarm/scripts/gate.py test
 ```
 
+The gate uses Playwright's installed Chromium by default. Set `SWARM_CHROMIUM`
+only to override its executable path. The [payment journey](tests/test_journey.py)
+uses keyboard input and a temporary HTTP server to verify persisted results
+after rejection, approval and retry.
+
 The [overtime example](examples/overtime/) uses synthetic identity labels and
 tab-local data. A separate [SQLite exercise](tests/test_payments.py) tests tenant
 isolation, four concurrent payroll retries and recovery from a failed write.
@@ -210,7 +216,7 @@ security, actual behavior and evidence. Existing local linters and tests still r
 | RECORD_ONLY | The review form matched the scanned change. No checks were executed by this validation. |
 | CHECKS_PASSED | The trusted [manifest](swarm.checks.json) ran successfully against a stable snapshot. |
 | CANDIDATE | The supervisor completed the requested waves and retained a local checkout. |
-| REVIEWED | A matching independent record was supplied and the release gate reran the checks. Session identities and subjective claims require independent confirmation. |
+| REVIEWED | A matching record with three independent reviews was supplied and the release gate reran the checks. Session identities and subjective claims require independent confirmation. |
 
 Strict mode needs current measurements for changed lines (90%), branches
 (85%), mutation score (80%), acceptance and critical flows (100% each),

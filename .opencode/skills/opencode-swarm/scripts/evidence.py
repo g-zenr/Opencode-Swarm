@@ -58,6 +58,26 @@ def measurement(check, folder, scan):
     return path, request
 
 
+def validate_reviews(record):
+    roles = {"specification", "quality", "integration"}
+    reviews = record.get("reviews")
+    require(isinstance(reviews, dict) and set(reviews) == roles, "missing independent reviews")
+    seen = {b.strip().casefold() for b in record["builders"]}
+    evidence = set()
+    for key in sorted(roles):
+        review = reviews[key]
+        require(isinstance(review, dict) and review.get("status") == "PASS"
+                and quality.nonempty(review.get("reviewer")) and quality.nonempty(review.get("evidence")),
+                "incomplete review: " + key)
+        name = review["reviewer"].strip().casefold()
+        note = " ".join(review["evidence"].split()).casefold()
+        require(name not in seen and note not in evidence, "reused reviewer or evidence")
+        seen.add(name)
+        evidence.add(note)
+    require(reviews["integration"]["reviewer"].strip() == record["reviewer"].strip(),
+            "final reviewer must own integration review")
+
+
 def coverage(checks, results, scan, release):
     matched = {}
     for check, result in zip(checks, results):
@@ -80,8 +100,17 @@ def coverage(checks, results, scan, release):
                     continue
                 if purpose == "journey":
                     require(file in result["assets"], "unrelated browser journey for " + file)
-                matched.setdefault(file, []).append(dict(check=check["id"], purpose=purpose, cases=rule["cases"],
-                                                          sha256=result.get("sha256", result["log_sha256"])))
+                entry = dict(check=check["id"], purpose=purpose, cases=rule["cases"],
+                             sha256=result.get("sha256", result["log_sha256"]))
+                if file.endswith(".py") and Path(file).is_file():
+                    reached = result.get("executed", {})
+                    per_case = [reached.get(case, {}).get(file, []) for case in rule["cases"]]
+                    entry["executed"] = sorted(set().union(*per_case))
+                    if release:
+                        require(entry["executed"], "mapped case did not execute " + file)
+                        if purpose in ("failure", "persistence"):
+                            require(all(per_case), "one or more claimed cases did not execute " + file)
+                matched.setdefault(file, []).append(entry)
     if release:
         for file in scan["files"]:
             name = "/" + file.lower()

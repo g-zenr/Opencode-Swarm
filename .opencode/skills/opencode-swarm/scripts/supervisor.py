@@ -215,6 +215,54 @@ def patch_for(directory, task, base):
     return git(directory, "diff", "--binary", "--cached", "--no-ext-diff", "--no-textconv", base)
 
 
+def capacity(settings, state, left):
+    jobs = settings["jobs"]
+    if not settings.get("adaptive"):
+        return jobs
+    jobs = min(jobs, left, os.cpu_count() or 1)
+    if settings["max_tokens"] and state["calls"]:
+        # Use the largest measured call to date as a reservation, never a price estimate.
+        peak = max((event["tokens"] or 1 for event in state["history"]), default=1)
+        jobs = min(jobs, (settings["max_tokens"] - state["tokens"]) // peak)
+    return max(1, jobs)
+
+
+def reminders(root, task, manifest):
+    """Use only check IDs from successful repairs of the same paths and manifest."""
+    checks = []
+    for file in sorted(root.glob("*/state.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:20]:
+        if file.is_symlink() or file.parent.is_symlink() or file.stat().st_size > 1_000_000:
+            continue
+        try:
+            run = json.loads(file.read_bytes())
+            if run["status"] != "CANDIDATE" or run["manifest"] != manifest:
+                continue
+            for lesson in run.get("lessons", []):
+                check = lesson["check"]
+                if check not in checks and set(task["writes"]).intersection(lesson["paths"]) and re.fullmatch(
+                        r"[a-z][a-z0-9-]{0,47}", check):
+                    checks.append(check)
+                    if len(checks) == 3:
+                        return checks
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+    return checks
+
+
+def brief(task, state):
+    feedback = state.get("feedback", {}).get(task["id"])
+    checks = state.get("reminders", {}).get(task["id"], [])
+    if not feedback and not checks:
+        return task
+    goal = task["goal"]
+    if checks:
+        goal += "\nPast regression checks on these files: " + ", ".join(checks)
+    if feedback:
+        goal += ("\nThe previous candidate failed check " + feedback +
+                 ". Start from the clean baseline. Rework the implementation and preserve the checks.")
+    return dict(task, goal=goal)
+
+
 def integrate(folder, state, outputs):
     directory = folder / f"candidate-{state['calls']}"
     git(".", "worktree", "add", "--quiet", "--detach", str(directory), state["head"])
@@ -225,9 +273,18 @@ def integrate(folder, state, outputs):
     result = subprocess.run([sys.executable, str(GATE), "test", "--base", state["base"]],
                             cwd=directory, capture_output=True, timeout=1200)
     (folder / f"gate-{state['calls']}.log").write_bytes(result.stdout + result.stderr)
-    if result.returncode or not result.stdout:
+    state.pop("failed_check", None)
+    if not result.stdout:
         return False
     report = json.loads(result.stdout)
+    if result.returncode:
+        check = report.get("running")
+        if (report.get("status") == "FAIL" and isinstance(check, str)
+                and str(report.get("error", "")).startswith(check + " exited 1.")
+                and any(c["id"] == check and c["kind"] in {"unittest", "node", "model", "browser"}
+                        for c in load_checks())):
+            state["failed_check"] = check
+        return False
     if report.get("status") != "CHECKS_PASSED":
         return False
     if any(outputs):
@@ -257,7 +314,8 @@ def supervise(folder, state):
             return save(folder, state, "UNKNOWN_USAGE")
         cached = retained_reads(folder, state)
         # Cached readers are still pending until integration. Never expose them to dependents.
-        batch = wave(tasks, state["done"], settings["jobs"], settings["writers"])
+        width = state.setdefault("width", capacity(settings, state, left))
+        batch = wave(tasks, state["done"], width, min(width, settings["writers"]))
         batch = [t for t in batch if t["id"] not in cached]
         if len(batch) > left:
             return save(folder, state, "BUDGET")
@@ -277,7 +335,7 @@ def supervise(folder, state):
             git(".", "worktree", "add", "--quiet", "--detach", str(directory), state["head"])
             paths.append(directory)
         with ThreadPoolExecutor(max_workers=len(batch)) as pool:
-            futures = [pool.submit(worker, task, path, settings, prefix) for task, path in zip(batch, paths)]
+            futures = [pool.submit(worker, brief(task, state), path, settings, prefix) for task, path in zip(batch, paths)]
             results = [future.result() for future in futures]
         outputs, problems = [], set()
         for task, directory, (status, tokens, message) in zip(batch, paths, results):
@@ -310,7 +368,24 @@ def supervise(folder, state):
             return state
         state["reads"].clear()
         if not integrate(folder, state, outputs):
+            check = state.get("failed_check")
+            task = batch[0]
+            name = task["id"]
+            repairs = state.setdefault("repairs", {})
+            if (check and len(batch) == 1 and task["writes"] and not cached
+                    and state["attempts"][name] < 3
+                    and repairs.get(name, 0) < settings.get("repair_rounds", 0)):
+                repairs[name] = repairs.get(name, 0) + 1
+                state.setdefault("feedback", {})[name] = check
+                save(folder, state, "REPAIR")
+                continue
             return save(folder, state, "CHECK_FAILED")
+        state.pop("width", None)
+        for task in batch:
+            check = state.get("feedback", {}).pop(task["id"], None)
+            if check:
+                state.setdefault("lessons", []).append(dict(paths=task["writes"], check=check,
+                                                            gate=state["gates"][-1]["digest"]))
         state["done"].extend(cached + [t["id"] for t in batch])
         save(folder, state, "CHECKPOINT")
     return save(folder, state, "CANDIDATE")
@@ -325,6 +400,9 @@ def arguments(args=None):
         if mode == "start":
             command.add_argument("plan", type=Path)
             command.add_argument("--model", required=True)
+            command.add_argument("--adaptive", action="store_true")
+            command.add_argument("--recall", action="store_true")
+            command.add_argument("--repair-rounds", type=int, choices=range(3), default=0)
             command.add_argument("--jobs", type=int, default=1)
             command.add_argument("--writers", type=int, default=1)
             command.add_argument("--max-calls", type=int, default=10)
@@ -345,7 +423,12 @@ def dispatch(args):
         (folder / "STOP").touch()
         return {"status": "STOP_REQUESTED"}
     if args.mode == "status":
-        return json.loads((folder / "state.json").read_text(encoding="utf-8"))
+        state = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+        state["progress"] = dict(total=len(state["plan"]), accepted=len(state["done"]),
+                                 calls_left=state["settings"]["max_calls"] - state["calls"],
+                                 seconds_since_update=max(0, int(time.time() - state["updated"])),
+                                 stop_requested=(folder / "STOP").exists())
+        return state
     require(not subprocess.run(["git", "check-ignore", "-q", "swarm-runs/probe"]).returncode,
             "add /swarm-runs/ to .gitignore")
     root.mkdir(exist_ok=True)
@@ -362,10 +445,14 @@ def dispatch(args):
                 require(Path(f".opencode/agents/{role}.md").is_file(), "install the overnight agents")
             folder.mkdir()
             settings = {key: getattr(args, key) for key in ("model", "jobs", "writers", "max_calls",
-                                                           "max_tokens", "timeout")}
+                                                           "max_tokens", "timeout", "adaptive",
+                                                           "repair_rounds", "recall")}
             state = dict(base=head("."), head=head("."), settings=settings, plan=tasks, attempts={},
                          history=[], gates=[], reads={}, inputs=fingerprint([tasks, settings]),
                          calls=0, tokens=0, unknown_usage=0, done=[], active=[], started=time.time())
+            state["manifest"] = digest(Path("swarm.checks.json").read_bytes())
+            if args.recall:
+                state["reminders"] = {t["id"]: reminders(root, t, state["manifest"]) for t in tasks if t["writes"]}
             save(folder, state, "READY")
         else:
             state = json.loads((folder / "state.json").read_text(encoding="utf-8"))

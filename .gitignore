@@ -6,3 +6,4 @@ __pycache__/
 .env.*
 !.env.example
 .opencode/node_modules/
+/tools/node_modules/

@@ -19,9 +19,9 @@ class GateTests(unittest.TestCase):
         self.write(".gitignore", "swarm-runs/\n")
         self.write("feature.py", "total = 2\n")
         self.write("test_total.py", """import unittest
-import feature
 class Totals(unittest.TestCase):
     def test_total(self):
+        import feature
         self.assertEqual(feature.total, 3)
 """)
         self.configure()
@@ -54,6 +54,9 @@ class Totals(unittest.TestCase):
     def review(self, metrics=None):
         data = self.cli(script="quality.py")["template"]
         data.update(builders=["build-1"], reviewer="review-1")
+        for name, entry in data["reviews"].items():
+            entry.update(reviewer="review-1" if name=="integration" else name+"-1",
+                         status="PASS", evidence="fixture check for "+name)
         for value in data["checks"].values():
             value.update(status="PASS", evidence="See the test_total case")
         if metrics:
@@ -157,7 +160,7 @@ print(json.dumps({'sha256':hashlib.sha256(data).hexdigest()}))
         self.git("-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","trusted adapter")
         first = self.cli("test")
         self.assertEqual(first["metrics"]["changed_lines"],100)
-        self.write("feature.py","total = 3\ndef other():\n    return 1\n")
+        self.write("feature.py","total = 3\nif total == 0:\n    total = 1\n")
         self.assertAlmostEqual(self.cli("test")["metrics"]["changed_lines"],66.66)
         self.assertIn("unverified", self.cli("release","--evidence",self.review({"changed_lines":100}),code=1)["error"])
         self.write("measure.py","print(1)\n")
@@ -245,3 +248,56 @@ print(json.dumps({'sha256':hashlib.sha256(raw).hexdigest()}))
         reduced=self.cli("test","--strict",code=1)["metrics"]
         self.assertEqual(reduced["branches"],50)
         self.assertEqual(reduced["mutation"],50)
+
+    def test_failure_label_does_not_prove_api_execution(self):
+        self.write("src/api/publish.py", "items = tuple(i for i in range(2))\ndef publish():\n    raise RuntimeError('unavailable')\n")
+        manifest = json.loads((self.root / "swarm.checks.json").read_text())
+        rule = dict(paths=["src/api/*.py"], cases=["test_total.Totals.test_total"], purpose="failure")
+        manifest["checks"][0]["covers"].append(rule)
+        self.write("swarm.checks.json", json.dumps(manifest))
+        source = self.root / "test_total.py"
+        source.write_text(source.read_text().replace("import feature", "import feature, src.api.publish"))
+        self.git("add", "test_total.py")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "import only")
+        result = self.cli("release","--evidence",self.review(),code=1)
+        self.assertIn("did not execute",result["error"])
+        self.write("test_publish.py", """import unittest
+from src.api.publish import publish
+class Publishing(unittest.TestCase):
+    def test_failure(self):
+        with self.assertRaises(RuntimeError):
+            publish()
+""")
+        rule["cases"] = ["test_publish.Publishing.test_failure"]
+        manifest["checks"][0]["covers"].append({"paths":["test_publish.py"],"cases":rule["cases"]})
+        self.write("swarm.checks.json",json.dumps(manifest))
+        result = self.cli("release","--evidence",self.review())
+        self.assertEqual(result["acceptance"]["src/api/publish.py"][0]["executed"], [3])
+
+    def test_reviews_are_separate(self):
+        proof = self.review()
+        record = json.loads(proof.read_text())
+        record.pop("reviews", None)
+        self.write("swarm-runs/qa.json",json.dumps(record))
+        self.assertIn("review",self.cli("release","--evidence",proof,code=1)["error"])
+
+    def test_late_thread_cannot_credit_next_case(self):
+        self.write("feature.py", "def charge():\n    return 3\n")
+        self.write("test_total.py", """import threading
+import unittest
+import feature
+ready = threading.Event()
+def background():
+    if ready.wait(timeout=5):
+        feature.charge()
+worker = threading.Thread(target=background)
+class Totals(unittest.TestCase):
+    def test_start(self):
+        worker.start()
+    def test_total(self):
+        ready.set()
+        worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+""")
+        result = self.cli("test")
+        self.assertEqual(result["acceptance"]["feature.py"][0]["executed"], [])

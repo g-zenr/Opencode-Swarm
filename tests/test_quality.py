@@ -243,3 +243,7 @@ Give the tested input and observed output.
     def test_links_in_shared_guides(self):
         self.write(".opencode/skills/host/references/guide.md","[broken](gone.md)")
         self.assertEqual(self.scan(code=1)["findings"][0]["rule"],"broken-reference")
+
+    def test_missing_skill_description(self):
+        self.write(".opencode/skills/sample/SKILL.md", "---\nname: sample\n---\n## Evidence\nGive the outcome.\n")
+        self.assertIn("skill-description", str(self.scan(code=1)["findings"]))

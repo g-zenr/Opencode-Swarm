@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -20,10 +20,28 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Install browser driver
-        run: python -m pip install -r examples/overtime/requirements.txt
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: agentskills/agentskills
+          ref: 83021e2be457a9b6679148719c1f6074f0ad975e
+          path: swarm-runs/agentskills
+          persist-credentials: false
+      - name: Install validation tools
+        run: |
+          python -m pip install -r examples/overtime/requirements.txt strictyaml==1.7.3
+          npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+      - name: Run committed payment tests in a restricted container
+        env:
+          IMAGE: python@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+        run: |
+          docker pull "$IMAGE"
+          python .opencode/skills/opencode-swarm/scripts/sandbox.py --image "$IMAGE" \
+            --file examples/overtime/server/payments.py --file tests/test_payments.py \
+            -- python -B -m unittest discover -s tests -p test_payments.py -v
       - name: Verify the candidate and collect measurements
         env:
+          SWARM_TOOLS: '1'
+          PYTHONPATH: ${{ github.workspace }}/swarm-runs/agentskills/skills-ref/src
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
@@ -31,6 +49,7 @@ jobs:
           fi
           export SWARM_CHROMIUM="$(command -v google-chrome)"
           python .opencode/skills/opencode-swarm/scripts/gate.py test --base "$BASE"
+          python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv > swarm-runs/evaluation.json
       - name: Compare six offline runs and verify equivalent output
         run: python tests/benchmark_swarm.py > swarm-runs/benchmark.json
       - name: Publish benchmark, synthetic screenshots and receipts
@@ -40,8 +59,28 @@ jobs:
           name: overtime-ui
           path: |
             swarm-runs/benchmark.json
+            swarm-runs/evaluation.json
+            swarm-runs/proof-*/*.lines.json
             swarm-runs/proof-*/run.json
             swarm-runs/browser-*/*.png
             swarm-runs/browser-*/report.json
           retention-days: 7
           if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Check Windows setup and evaluation catalog
+        run: |
+          python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_payments.py -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p test_gate.py -k test_failure_label_does_not_prove_api_execution -v

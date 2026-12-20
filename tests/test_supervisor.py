@@ -281,3 +281,29 @@ time.sleep(3)
         self.assertEqual(state["calls"], 2)
         self.assertEqual(state["head"], state["base"])
         self.assertEqual(state["done"], [])
+
+    def test_repair_and_recall(self):
+        state = self.start([task("fix", "bad")], "--repair-rounds", "1")
+        self.assertEqual((state["status"], state["calls"]), ("CANDIDATE", 2))
+        self.assertEqual(state["lessons"][0]["check"], "suite")
+        self.assertEqual(self.git("show", state["head"] + ":fix.txt"), "ok")
+        self.assertEqual(self.run_cli("status", "pilot")["progress"]["accepted"], 1)
+        next_run = self.run_cli("start", "again", str(self.plan), "--model", "fixture/local", "--recall")
+        self.assertEqual(next_run["reminders"], {"fix": ["suite"]})
+        self.assertFalse(supervisor.reminders(self.repo / "swarm-runs", task("other"), state["manifest"]))
+        self.assertFalse(supervisor.reminders(self.repo / "swarm-runs", task("fix"), "different"))
+
+    def test_repair_honors_budget(self):
+        state = self.start([task("fix", "bad")], "--repair-rounds", "2", "--max-calls", "1")
+        self.assertEqual((state["status"], state["calls"], state["done"]), ("BUDGET", 1, []))
+
+    def test_repair_skips_quota(self):
+        state = self.start([task("fix", "quota")], "--repair-rounds", "2")
+        self.assertEqual((state["status"], state["calls"]), ("QUOTA", 1))
+
+    def test_adaptive_capacity(self):
+        settings = dict(jobs=4, adaptive=True, max_tokens=55)
+        state = dict(tokens=15, calls=1, history=[dict(tokens=15)])
+        with patch.object(supervisor.os, "cpu_count", return_value=8):
+            self.assertEqual(supervisor.capacity(settings, state, 5), 2)
+            self.assertEqual(supervisor.capacity(settings, state, 1), 1)

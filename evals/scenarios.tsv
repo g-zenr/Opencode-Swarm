@@ -1,0 +1,101 @@
+id	category	task	expected
+001	bug	Fix missing items when several records share a pagination timestamp.	Traverse three pages with tied timestamps. Each stable ID occurs exactly once.
+002	bug	Fix a midnight shift being counted twice.	A shift ending at midnight contributes zero minutes to the next day.
+003	bug	Stop an older search response replacing a newer result.	Resolve the first request last. Only the latest query is displayed.
+004	bug	Fix zero prices being replaced by a default.	Explicit zero survives and an absent value uses the configured default.
+005	bug	Fix a file import dropping the final row.	Inputs with and without a trailing newline produce the same records.
+006	bug	Fix duplicate confirmation emails after a queue retry.	Replay one delivery twice and submit a distinct one. Observe two sends.
+007	bug	Fix a date filter losing the final day.	Include the last local minute and exclude the following midnight.
+008	bug	Stop clearing the saved draft after a failed submission.	A rejected submission survives reload and a successful one clears the draft.
+009	bug	Fix totals drifting when users repeatedly edit quantities.	Three units at 0.10 total 0.30 even after repeated changes.
+010	bug	Fix stale permissions after team removal.	The next protected request denies access even with a warmed cache.
+011	bug	Fix list selection moving to another item after sorting.	Selection remains tied to the same record after reversing order.
+012	bug	Fix a CSV export corrupting embedded quotation marks.	Parse the exported multiline field back to the original value.
+013	bug	Fix an empty queue causing a busy loop.	An idle worker waits and wakes once for the first task.
+014	bug	Fix a report losing rows with no optional category.	Unassigned rows appear once alongside categorized rows.
+015	bug	Fix cancellation leaving a temporary file behind.	Cancel during a write. No partial output remains and earlier files are intact.
+016	feature	Add a resumable import with a checkpoint after each committed batch.	Interrupt midway and resume without missing or repeating any row.
+017	feature	Add an undo option for archived items within 30 seconds.	Undo at 29 seconds succeeds and at 30 seconds expires.
+018	feature	Support bulk assignment with per-item results.	Mix eligible and ineligible rows. Return a result for every ID and change only eligible rows.
+019	feature	Add a preview for proposed price changes.	Preview and commit agree on totals. Preview alone leaves storage untouched.
+020	feature	Support two independent saved search presets.	Edit one preset, reload and verify the other is unchanged.
+021	feature	Add scheduled publication in the author's time zone.	Publish once at the requested local time with an explicit DST ambiguity policy.
+022	feature	Add an activity feed for membership changes.	A successful add and removal each produce one ordered entry with actor and time.
+023	feature	Allow partial refunds up to the paid amount.	Two refunds may consume the balance and the next cent is rejected.
+024	feature	Add a low-stock notification when inventory drops below five.	Cross the threshold twice with a restock in between. Notify once per crossing.
+025	feature	Implement keyboard shortcuts for next and previous records.	Navigation respects boundaries and does not intercept typing in a field.
+026	feature	Add a download of the filtered list.	Export contains all matching pages without excluded items.
+027	feature	Allow one active primary address per account.	Selecting a second address demotes the first without affecting another account.
+028	feature	Add an optional reminder two days before a due date.	A changed due date reschedules the reminder and opting out cancels it.
+029	feature	Add configurable opening hours with overnight intervals.	Friday evening through early Saturday is open and the closing instant is excluded.
+030	feature	Support attachment replacement on a draft.	A failed replacement keeps the prior attachment accessible and a successful one swaps it.
+031	refactor	Extract a tax calculation from the invoice view.	Rendering and API totals agree on existing rounding cases with one calculation.
+032	refactor	Replace duplicate request parsers with one boundary.	Both entry points preserve valid values and existing client error shapes.
+033	refactor	Decouple a scheduler from wall-clock reads.	A controlled clock advances timers without sleep and production uses real time.
+034	refactor	Split storage access out of the domain layer.	Domain tests run without storage imports and adapter behavior is unchanged.
+035	refactor	Simplify nested authorization decisions.	An allow and deny truth table passes before and after the change.
+036	refactor	Remove a deprecated internal configuration alias.	Search shows no internal reads and the supported public setting still works.
+037	refactor	Separate formatting from aggregation in a report.	Switching locale changes labels without changing numeric totals.
+038	refactor	Move a legacy callback API behind a promise adapter.	Completion and rejection each settle once with original error information.
+039	refactor	Consolidate three implementations of tag normalization.	Case, whitespace and Unicode examples agree across all callers.
+040	refactor	Replace a boolean status combination with explicit states.	Invalid combinations are unreachable and stored legacy rows still load.
+041	slop	Review a new abstraction whose only method forwards unchanged arguments.	Remove redundant forwarding unless a real boundary or compatibility test requires it.
+042	slop	Clean up version suffixes in internal helper names.	Names express observed actions and versioned public exports remain intact.
+043	slop	Review a generated settings panel with inactive controls.	Every visible action has an observable result or an explained unavailable state.
+044	slop	Audit comments added during a code generation pass.	Remove syntax narration and retain rationale for nonobvious invariants.
+045	slop	Review a fallback that returns success after a failed write.	Force the storage error and observe honest failure without a success event.
+046	slop	Clean up hardcoded example responses in a production request handler.	The live path uses its adapter and test fixtures remain isolated.
+047	slop	Review an unnecessary generic plugin registry for one formatter.	The caller stays simple without removing a documented public extension point.
+048	slop	Audit a generated dashboard showing unsupported performance percentages.	Every figure traces to a measurement or the display shows missing data.
+049	slop	Remove duplicated test cases that differ only in labels.	Preserve every distinct assertion and failure boundary with fewer repeated bodies.
+050	slop	Inspect a change adding broad type suppressions.	Narrow invalid inputs at the boundary and pass type checks without new blanket escapes.
+051	frontend	Make the confirmation dialog keyboard accessible.	Focus enters, stays within the dialog and returns to the trigger on Escape.
+052	frontend	Fix horizontal overflow at 320 CSS pixels.	Primary content remains reachable without page-level horizontal scrolling.
+053	frontend	Add accessible validation for a required email field.	The associated error is announced and the invalid field receives focus.
+054	frontend	Handle a failed list request with a retry control.	A failed load shows an error, retry succeeds and empty data is distinct.
+055	frontend	Keep user edits when switching tabs in a form.	Unsaved fields survive switching and reset only on explicit discard.
+056	frontend	Make sort order discoverable to screen readers.	Exactly one sorted column exposes the correct direction after each toggle.
+057	frontend	Improve the chart for users who cannot distinguish color.	Series have independent labels and an equivalent accessible data view.
+058	frontend	Preserve filters when navigating back from a detail page.	Back restores query, page and selected filters without an extra history entry.
+059	frontend	Respect reduced-motion preferences on a progress indicator.	Reduced motion stops animation while text still reports progress.
+060	frontend	Prevent double submission during a slow save.	Two rapid activations cause one write and failure restores the control.
+061	backend	Add request idempotency to order creation.	The same key and body return the original order. Different content conflicts.
+062	backend	Enforce optimistic concurrency for record edits.	Two clients use one version. The second write fails without overwriting the first.
+063	backend	Limit retries for a slow upstream service.	A bounded deadline stops retries and ordinary client errors are not retried.
+064	backend	Return structured validation failures for nested fields.	Two invalid entries produce separate indexed field errors without writes.
+065	backend	Add cancellation to a streaming export.	Client disconnect closes the cursor and stops subsequent reads.
+066	backend	Batch customer lookups for a list endpoint.	Query count remains bounded as the page grows from one to fifty records.
+067	backend	Add a per-account request limit.	One account reaches its ceiling without blocking a separate account and recovers after reset.
+068	backend	Add a readiness endpoint for a database-backed service.	A lost dependency returns unavailable and recovery restores readiness.
+069	backend	Support conditional GET on a versioned document.	Unchanged content returns 304 with no body and an edit invalidates the validator.
+070	backend	Reject requests exceeding the upload limit.	The exact limit is accepted and an oversized stream stops without a partial object.
+071	database	Add a required column to a populated table safely.	Old rows survive backfill and new null values are rejected after migration.
+072	database	Enforce uniqueness of active usernames within a tenant.	Active duplicates fail locally and the same name in a second tenant succeeds.
+073	database	Prevent overselling the final unit under concurrency.	Two independent transactions contend and exactly one reserves stock.
+074	database	Optimize a date-range report using a suitable index.	Compare plans on representative data and verify identical rows.
+075	database	Make a parent deletion respect referenced children.	The forbidden deletion fails and leaves both records intact.
+076	database	Implement a transfer as an atomic debit and credit.	An injected second-write failure rolls back both balances.
+077	database	Backfill missing identifiers in bounded batches.	Stop and rerun the job. Previously assigned IDs remain unchanged.
+078	database	Add a reversible rename migration.	Upgrade and downgrade on a populated copy preserve all values.
+079	database	Archive expired rows without blocking active records.	Only expired data moves and concurrent active updates survive.
+080	database	Persist event sequence numbers per aggregate.	Concurrent appends never produce duplicate sequence numbers within one stream.
+081	security	Enforce server-side ownership for document downloads.	An unrelated authenticated user receives no file or sensitive metadata.
+082	security	Remove sensitive values from structured error logs.	Synthetic credentials and nested personal fields are absent while correlation IDs remain.
+083	security	Implement a one-use password reset flow.	Expired and already used tokens are rejected with no account changes.
+084	security	Restrict administrative actions to authorized roles.	A regular session cannot change roles even when the client displays the control.
+085	security	Protect cookie-based state changes against cross-site submissions.	Missing or invalid request proof is rejected and valid same-site requests succeed.
+086	security	Add tenant isolation to cached search results.	The same search in separate tenants returns only each tenant's rows.
+087	security	Revoke active sessions on sign-out.	The signed-out session loses access immediately and unrelated sessions follow policy.
+088	security	Restrict file previews to approved media types.	Disallowed files never render inline and valid previews still work.
+089	security	Require approval by a second person for sensitive changes.	The submitting identity cannot approve its own request despite holding both roles.
+090	security	Redact internal exception details from public responses.	Clients receive a stable error code and only internal diagnostics contain the stack.
+091	architecture	Propose a migration from synchronous notifications to a queue.	Define delivery guarantees, duplicate handling, failure visibility and a reversible rollout.
+092	architecture	Separate reporting from the transactional service.	Specify ownership, freshness limits, reconciliation and a tested fallback.
+093	architecture	Design a backwards-compatible API field replacement.	Old and new clients coexist with a measurable removal criterion.
+094	architecture	Prevent circular imports between two shared modules.	An executable boundary fails on the forbidden edge and permits the intended dependency.
+095	architecture	Choose a cache invalidation strategy for frequently edited records.	Define acceptable staleness and a concrete test for concurrent reads after updates.
+096	recovery	Recover a queue after a provider returns a quota error.	Pause without switching provider or spending additional calls and preserve completed work.
+097	recovery	Resume a stopped worker after an interrupted write.	Inspect partial state and verify the last checkpoint before retrying.
+098	recovery	Handle two workers proposing conflicting changes to one path.	Serialize or reject conflicting writes and preserve both proposals for review.
+099	recovery	Recover after tests pass but the source changes before approval.	Invalidate the stale result and recheck the new revision.
+100	recovery	Stop an automated repair loop after repeated failures.	Respect the attempt budget and retain the failing evidence for review.

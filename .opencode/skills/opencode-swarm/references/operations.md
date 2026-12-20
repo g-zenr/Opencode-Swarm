@@ -23,6 +23,7 @@ read-only intent, provider restrictions and existing work across modes.
 | status RUN | Read `supervisor.py status RUN`. Report base, last accepted candidate, calls reserved, unknown usage, active or interrupted tasks and next safe action. A saved RUNNING state alone cannot prove liveness. |
 | stop RUN | Run `supervisor.py stop RUN`. This prevents the next wave. Current work can finish. |
 | recover RUN | Inspect the checkpoint, partial files and any surviving processes. Resume as described below. |
+| evaluate CATALOG | Run `evaluate.py CATALOG` to validate the scenarios and report trial count. No provider calls or grading. Keep the answer column private from workers. |
 | learn RUN | Inspect one failure, reproduce it and propose a focused regression with a positive control. Only persist a test through build on request. Never copy raw logs into shared memory. |
 | release BASE RECORD | Use the final review procedure in [standards](standards.md). Report verdict, omissions and rollback plan. Never publish, deploy, merge or push. |
 
@@ -67,6 +68,13 @@ and `journey` for frontend changes. Browser journeys must perform an action and
 show a change in an asserted field and load the changed asset at every viewport. A bundled app needs a trusted build-to-source mapping
 before the static browser adapter can verify it. Keep the release open when
 coverage is missing. Independently verify that the assertions match the goal.
+
+For changed Python files run `python -B -m unittest` with verbose case names.
+The receipt includes the lines observed during passing cases. For a changed
+Python module containing functions, importing definitions alone earns no credit.
+Each failure or persistence case must reach the file. Tracing excludes child
+processes. Add a direct test for code otherwise exercised only through a CLI.
+Inspect assertions separately. A line hit cannot prove the correct outcome.
 
 Use `guards` for inventory and `command` for extra build, type or lint checks.
 Neither substitutes for a behavioral test. The model contract can specify
@@ -138,6 +146,16 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   contain multiple model steps. `--max-tokens` defaults to zero (off), checks
   reported input plus output between waves, and pauses on unknown usage when
   enabled. An in-flight wave can exceed it. These controls cannot enforce cost.
+- Optional `--adaptive` narrows new waves using CPU count, calls left and
+  observed token use. A retry preserves the original wave. `--repair-rounds 1`
+  or `2` lets a single writer try a fresh patch after an eligible check fails.
+  The agent gets the failing check ID and original assignment. Check commands,
+  logs and raw worker reports stay out of feedback. Default zero repairs.
+  Keep trusted tests outside writable scope. A successful repair records the
+  paths, check ID and passing gate digest in local state. `--recall` adds up to
+  three matching check IDs from the latest 20 local run records for the same
+  paths and manifest. Reproduce before promoting a lesson to a shared test.
+  These hints grant no approval or executable permissions.
 - Never switch provider or buy credits. Quota and authentication failures pause.
   Retry one transient failure after backoff. Three attempts per task maximum.
   A failed wave retains read-only reports for the same inputs and replays writers in new worktrees. Calls are reserved before launch.

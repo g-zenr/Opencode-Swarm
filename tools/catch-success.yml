@@ -1,0 +1,11 @@
+id: catch-success
+language: Tsx
+severity: error
+message: Check whether the caller can distinguish a failed operation from success.
+rule:
+  kind: catch_clause
+  has:
+    kind: statement_block
+    has:
+      kind: return_statement
+      regex: "^return\\s+true\\s*;?$"

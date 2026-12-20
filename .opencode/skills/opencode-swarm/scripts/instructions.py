@@ -10,7 +10,11 @@ def inspect_instructions(path, text):
     skill = path.name == "SKILL.md"
     if skill and not re.search(r"^## Evidence\s*\n\S", text, re.M):
         yield finding("missing-evidence")
-    if skill and not re.search(r"^name: " + re.escape(path.parent.name) + r"\s*$", text, re.M):
+    parts = text.split("\n---\n", 1)
+    header = parts[0] if len(parts) == 2 and text.startswith("---\n") else ""
+    if skill and not re.search(r"^description:[ \t]+\S[^\n]{0,1023}$", header, re.M):
+        yield finding("skill-description")
+    if skill and not re.search(r"^name: " + re.escape(path.parent.name) + r"[ \t]*$", header, re.M):
         yield finding("skill-name")
     fenced = False
     for number, line in enumerate(text.splitlines(), 1):
