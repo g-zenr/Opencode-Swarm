@@ -62,3 +62,13 @@ class Payments(unittest.TestCase):
             db.execute("DROP TRIGGER reject")
         self.assertEqual(self.rows(), [])
         self.assertTrue(self.pay())
+
+    def test_referenced_shift_cannot_be_deleted(self):
+        self.assertTrue(self.pay())
+        with closing(sqlite3.connect(self.file)) as db:
+            db.execute("PRAGMA foreign_keys = ON")
+            with self.assertRaises(sqlite3.IntegrityError), db:
+                db.execute("DELETE FROM shifts WHERE tenant='A' AND shift=1")
+            self.assertEqual(db.execute("SELECT stage FROM shifts WHERE tenant='A' AND shift=1").fetchone(),
+                             ("Approved",))
+        self.assertEqual(self.rows(), [("A", 1)])

@@ -301,3 +301,28 @@ class Totals(unittest.TestCase):
 """)
         result = self.cli("test")
         self.assertEqual(result["acceptance"]["feature.py"][0]["executed"], [])
+
+    def test_visual_change_without_text_change(self):
+        import os
+        if not (os.environ.get("SWARM_GATE") or os.environ.get("SWARM_CHROMIUM")):
+            self.skipTest("run the browser gate")
+        self.write("ui/index.html", "<link rel='stylesheet' href='style.css'><p>Ready</p>")
+        self.write("ui/style.css", "p {margin-left:4px}")
+        self.write("ui/map.json", json.dumps(dict(entry="index.html", assets=["index.html", "style.css"],
+                   viewports={"narrow": [320, 480]}, steps=[dict(name="load", text={"p": "Ready"})])))
+        self.configure(dict(id="ui", kind="browser", argv=["python", str(SCRIPTS / "browser.py"),
+                                                           "ui/map.json", "--compare-base"]))
+        self.git("add", "ui", "swarm.checks.json")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "reference")
+        self.write("ui/style.css", "p {margin-left:24px}")
+        result = self.cli("test", code=1)
+        self.assertIn("ui exited", result["error"])
+        log = self.root / result["receipt"]
+        self.assertIn("Visual changes in 1", log.with_name("ui.log").read_text())
+        report, = (self.root / "swarm-runs").glob("browser-*/report.json")
+        data = json.loads(report.read_text())
+        self.assertGreater(data["visualChanges"]["narrow-load.png"]["changed"], 0)
+        self.assertTrue((report.parent / "diff/narrow-load.png").read_bytes().startswith(b"\x89PNG"))
+        self.write("ui/style.css", "p {margin-left:4px}")
+        passed = self.cli("test")
+        self.assertEqual(passed["checks"][-1]["baseline"], passed["snapshot"]["head"])

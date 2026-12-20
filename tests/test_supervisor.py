@@ -442,3 +442,12 @@ time.sleep(3)
         self.assertEqual(report["cached_readers"], [])
         self.assertEqual(report["waves"], [["read", "write"]])
         self.assertEqual(report["shortfall"], 1)
+
+    def test_repeated_failure_stops_with_evidence(self):
+        self.worker.write_text(WORKER.replace("goal=='bad'", "goal.startswith('bad')"))
+        state = self.start([task("write", "bad")], "--repair-rounds", "2", "--max-calls", "8")
+        self.assertEqual((state["status"], state["calls"], state["done"]), ("CHECK_FAILED", 3, []))
+        self.assertIn("ATTEMPT_LIMIT", self.run_cli("inspect", "pilot")["blockers"])
+        for call in range(1, 4):
+            log = self.repo / f"swarm-runs/pilot/gate-{call}.log"
+            self.assertEqual(json.loads(log.read_bytes())["status"], "FAIL")

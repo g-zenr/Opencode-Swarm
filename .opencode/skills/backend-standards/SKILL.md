@@ -24,6 +24,11 @@ Document the existing caller contract and compatibility constraints before editi
   safe. Exclude secrets, raw payloads, personal data and any other fields the
   project's data policy classifies as sensitive.
 
+For HTTP changes, specify status, required headers and response fields
+independently of the handler. Reject missing or unexpected fields where the
+contract is closed. Check error redaction and state after a rejected write.
+For a small deterministic response, use the [contract helper](../opencode-swarm/references/verification.md).
+
 ## Evidence
 
 Exercise a valid request, malformed input, denied identity, missing resource and

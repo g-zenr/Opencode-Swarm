@@ -177,3 +177,16 @@ class Assurance(unittest.TestCase):
                 self.assertTrue((folder / "plan.json").is_file())
             finally:
                 os.chdir(original)
+
+    def test_offline_scenario_verdict(self):
+        from unittest.mock import patch
+        import scenarios
+        report = scenarios.run(["075"])
+        self.assertEqual((report["passed"], report["model_trials"]), (1, 0))
+        for invalid in ([], ["001"], ["075", "075"]):
+            with self.assertRaises(ValueError):
+                scenarios.run(invalid)
+        skipped = unittest.FunctionTestCase(lambda: self.skipTest("missing setup"))
+        for suite in (unittest.TestSuite(), unittest.TestSuite([skipped])):
+            with patch.object(unittest.defaultTestLoader, "loadTestsFromName", return_value=suite):
+                self.assertEqual(scenarios.run(["075"])["passed"], 0)

@@ -1,8 +1,35 @@
-# OpenCode Swarm v6.1
+# OpenCode Swarm v6.2
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and uses separate specification, quality and integration reviews for release.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
+
+## Run the 6.2 checks without OpenCode
+
+From the repository root, use Python 3.10+ and Git. The scenario runner uses
+disposable checkouts, SQLite and a loopback HTTP server. No API key is required.
+
+```powershell
+python -B tests/scenarios.py
+```
+
+To reproduce only the quota and repair-limit checks, run
+`python -B tests/scenarios.py --case 096 --case 100`. Each case must run exactly one
+successful test. Missing tests, empty suites, skips and failures return a nonzero exit code.
+
+| [Catalog](evals/scenarios.tsv) IDs | Offline behavior exercised |
+| --- | --- |
+| 041–045, 049–050 | Review signals for redundant wrappers, naming, comments, empty controls, false success, duplicated tests and type escapes |
+| 075, 090, 094 | Foreign-key protection, HTTP error redaction and a forbidden import direction |
+| 096–100 | Quota recovery, interruption, conflicting ownership, stale evidence and a bounded repair loop |
+
+These are 15 focused regression tests drawn from the full suite. They exercise
+selected parts of each scenario. The other 85 prompts remain available for
+evaluation. Live model trials are separate and never run from this command.
+
+For the [six-request HTTP contract](examples/overtime/http.json) and error
+controls, run `python -B -m unittest discover -s tests -p test_journey.py -k contract -k storage -v`.
+The full [browser setup](#verify-the-sample-workflow) adds visual comparisons.
 
 ## Working while your provider is capped
 
@@ -181,8 +208,15 @@ The browser driver writes screenshots and a checksum report to a new
 `swarm-runs/browser-*` folder. GitHub Actions publishes the synthetic
 `overtime-ui` artifact for seven days. The sample checks text, CSS, layout, document language, title,
 headings, main landmark, button names and sizes, and a keyboard focus outline.
-Full accessibility still requires additional manual and automated assessment. To require identical pixels, add `--baseline PATH` pointing to an
-approved run in an identical environment. The comparison uses exact PNG bytes.
+Full accessibility still requires manual assessment.
+
+The bundled gate renders the current journey against the Git base and candidate
+in separate contexts of the same browser. It compares all 18 screenshots.
+Inspect `reference/`, the candidate PNGs, `diff/` and `visualChanges` in
+`report.json` if pixels or dimensions differ. A pink pixel marks a difference.
+A clean checkout compared to HEAD is a repeatability check. To compare commits,
+pass the earlier revision to `gate.py test --base REVISION`. CI uses the
+previous push or pull request base. See [baseline options](.opencode/skills/opencode-swarm/references/verification.md).
 
 ### Turn a discovered defect into a permanent check
 

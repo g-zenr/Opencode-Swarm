@@ -1,9 +1,11 @@
 """Drive a trusted static fixture from a feature map in isolated Chromium contexts."""
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -49,10 +51,24 @@ def read_map(file):
                 "expected visible text assertions")
         require(step.get("reload", True) is True, "reload must be true")
         names.add(step["name"])
+    files = {f"{label}-{name}.png" for label in plan["viewports"] for name in names}
+    require(len(files) == len(names) * len(plan["viewports"]), "ambiguous screenshot names")
     return plan, assets
 
 
-def exercise(page, plan, assets, label, out, baseline):
+def reference_assets(file, plan, revision):
+    root = file.resolve().parent.relative_to(Path.cwd().resolve())
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                      revision + "^{commit}"], timeout=15).decode().strip()
+    assets = {}
+    for name in plan["assets"]:
+        path = root / name
+        raw = subprocess.check_output(["git", "cat-file", "blob", commit + ":" + path.as_posix()], timeout=15)
+        assets[ORIGIN + name] = (MIME[path.suffix], raw)
+    return commit, assets
+
+
+def exercise(page, plan, assets, label, out):
     from playwright.sync_api import expect
     errors, served, observed = [], set(), []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -123,16 +139,78 @@ def exercise(page, plan, assets, label, out, baseline):
         file = f"{label}-{name}.png"
         png = page.screenshot(path=out / file, full_page=True, animations="disabled")
         require(not errors, f"{name}: browser errors {errors}")
-        if baseline:
-            require((baseline / file).read_bytes() == png, f"visual change at {file}")
         receipts[file] = hashlib.sha256(png).hexdigest()
     return receipts, {"served": sorted(served), "actions": observed}
+
+
+def capture(browser, plan, assets, out):
+    receipts, journeys = {}, {}
+    for label, (width, height) in plan["viewports"].items():
+        context = browser.new_context(viewport={"width": width, "height": height},
+                                      service_workers="block", reduced_motion="reduce")
+        try:
+            images, journeys[label] = exercise(context.new_page(), plan, assets, label, out)
+            receipts.update(images)
+        finally:
+            context.close()
+    return receipts, journeys
+
+
+def compare_images(page, baseline, out, receipts):
+    changes = {}
+    for name, current in receipts.items():
+        original = baseline / name
+        require(original.is_file() and not original.is_symlink(), "missing or linked baseline " + name)
+        raw = original.read_bytes()
+        if hashlib.sha256(raw).hexdigest() == current:
+            continue
+        # Compare decoded RGBA values on a blank page, outside the application context.
+        images = [base64.b64encode(data).decode() for data in (raw, (out / name).read_bytes())]
+        diff = page.evaluate("""async images => {
+          const [a, b] = await Promise.all(images.map(text =>
+            createImageBitmap(new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]))))
+          const canvas = document.createElement("canvas")
+          canvas.width = Math.max(a.width, b.width)
+          canvas.height = Math.max(a.height, b.height)
+          const ctx = canvas.getContext("2d", {willReadFrequently: true})
+          function pixels(image) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height)
+            ctx.drawImage(image, 0, 0)
+            return ctx.getImageData(0, 0, canvas.width, canvas.height)
+          }
+          const before = pixels(a).data
+          const mask = pixels(b)
+          const after = mask.data
+          let changed = 0
+          for (let i = 0; i < after.length; i += 4) {
+            const x = i / 4 % canvas.width, y = Math.floor(i / 4 / canvas.width)
+            const resized = (x < a.width && y < a.height) !== (x < b.width && y < b.height)
+            if (resized || before[i] !== after[i] || before[i+1] !== after[i+1] ||
+                before[i+2] !== after[i+2] || before[i+3] !== after[i+3]) {
+              after.set([225, 0, 80, 255], i)
+              changed++
+            } else {
+              after[i+3] = 45
+            }
+          }
+          ctx.putImageData(mask, 0, 0)
+          return {changed, before: [a.width, a.height], after: [b.width, b.height],
+                  png: changed ? canvas.toDataURL().split(",")[1] : null}
+        }""", images)
+        png = diff.pop("png")
+        if png:
+            (out / "diff").mkdir(exist_ok=True)
+            (out / "diff" / name).write_bytes(base64.b64decode(png))
+            changes[name] = diff
+    return changes
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("features", type=Path)
-    parser.add_argument("--baseline", type=Path, help="approved screenshots from an identical environment")
+    reference = parser.add_mutually_exclusive_group()
+    reference.add_argument("--baseline-revision", help="render trusted static assets from this Git revision")
+    reference.add_argument("--baseline", type=Path, help="approved screenshots from an identical environment")
     parser.add_argument("--browser", help="local Chromium executable")
     args = parser.parse_args()
     plan, assets = read_map(args.features)
@@ -143,23 +221,27 @@ def main():
     out = Path(tempfile.mkdtemp(dir=root, prefix="browser-"))
     print(f"Artifacts: {out}", flush=True)
     with sync_playwright() as engine:
-        browser = engine.chromium.launch(executable_path=args.browser)
-        receipts, journeys = {}, {}
-        for label, (width, height) in plan["viewports"].items():
-            context = browser.new_context(viewport={"width": width, "height": height},
-                                          service_workers="block", reduced_motion="reduce")
-            try:
-                images, journeys[label] = exercise(context.new_page(), plan, assets, label, out, args.baseline)
-                receipts.update(images)
-            finally:
-                context.close()
+        # Repaint whole frames to keep antialiased edges stable across both contexts.
+        browser = engine.chromium.launch(executable_path=args.browser,
+                                          args=["--disable-partial-raster", "--disable-gpu-rasterization"])
+        baseline, revision = args.baseline, None
+        if args.baseline_revision:
+            revision, original = reference_assets(args.features, plan, args.baseline_revision)
+            baseline = out / "reference"
+            baseline.mkdir()
+            capture(browser, plan, original, baseline)
+        receipts, journeys = capture(browser, plan, assets, out)
+        changes = compare_images(browser.new_page(), baseline, out, receipts) if baseline else {}
         result = {"journeys": journeys, "engine": browser.version, "screenshots": receipts,
                   "accessibility": plan.get("accessibility", False),
-                  "baselineCompared": bool(args.baseline),
+                  "baselineCompared": bool(baseline), "baselineRevision": revision,
+                  "visualChanges": changes,
                   "inputs": {url: hashlib.sha256(data).hexdigest() for url, (_, data) in assets.items()},
                   "featureMap": hashlib.sha256(args.features.read_bytes()).hexdigest()}
         browser.close()
     (out / "report.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if changes:
+        sys.exit(f"Visual changes in {len(changes)} checkpoints. Inspect {out / 'report.json'}")
     print(f"PASS: {len(receipts)} browser checkpoints")
 
 

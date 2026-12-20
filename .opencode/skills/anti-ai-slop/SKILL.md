@@ -23,6 +23,11 @@ security checks, attribution and useful domain documentation.
 - Keep the diff limited to the behavior requested. No style-only churn, unrelated
   rewrites, new dependencies for built-ins or parallel implementations left behind.
 
+Inspect forwarding and duplicate-test warnings before changing code. Check
+decorators, public callers, parameterized cases and compatibility requirements.
+A handler that logs an error can still mislead its caller by reporting success.
+Force the failed operation and check both the response and lasting effects.
+
 ## Evidence
 
 For every concern provide the path, symbol and user or maintenance cost.

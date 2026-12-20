@@ -11,9 +11,11 @@
         {"paths": [".opencode/skills/opencode-swarm/scripts/gate.py", ".opencode/skills/opencode-swarm/scripts/trace_cases.py", "tests/test_assurance.py"], "cases": ["test_assurance.Assurance.test_trace_requires_calls"]},
         {"paths": [".opencode/skills/opencode-swarm/scripts/sandbox.py"], "cases": ["test_assurance.Assurance.test_container_scope"]},
         {"paths": [".opencode/skills/opencode-swarm/scripts/evaluate.py", "evals/scenarios.tsv"], "cases": ["test_assurance.Assurance.test_blind_comparison"]},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/http_contract.py", "tests/test_journey.py", "examples/overtime/http.json"], "cases": ["test_journey.Journey.test_http_contract", "test_journey.Journey.test_contract_rejects_response_drift", "test_journey.Journey.test_storage_failure_redacts_internal_error"]},
+        {"paths": ["tests/scenarios.py", "tests/test_assurance.py"], "cases": ["test_assurance.Assurance.test_offline_scenario_verdict"]},
         {"paths": ["tests/test_journey.py"], "cases": ["test_journey.Journey.test_payment"]},
-        {"paths": ["tests/test_gate.py"], "cases": ["test_gate.GateTests.test_failure_label_does_not_prove_api_execution", "test_gate.GateTests.test_reviews_are_separate"]},
-        {"paths": [".opencode/skills/opencode-swarm/scripts/browser.py", "tests/test_features.py"], "cases": ["test_features.FeatureMapTests.test_acceptance_requires_exercised_asset_and_action"], "purpose": "behavior"},
+        {"paths": ["tests/test_gate.py"], "cases": ["test_gate.GateTests.test_failure_label_does_not_prove_api_execution", "test_gate.GateTests.test_reviews_are_separate", "test_gate.GateTests.test_visual_change_without_text_change"]},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/browser.py", "tests/test_features.py"], "cases": ["test_features.FeatureMapTests.test_synthetic_assets", "test_features.FeatureMapTests.test_reject_unsafe_paths_and_incomplete_assertions", "test_features.FeatureMapTests.test_acceptance_requires_exercised_asset_and_action"], "purpose": "behavior"},
         {"paths": [".opencode/skills/opencode-swarm/scripts/guards.py", "tests/test_guards.py"], "cases": ["test_guards.BoundaryTests.test_relative_multiline_and_reexports"], "purpose": "behavior"},
         {"paths": [".opencode/skills/opencode-swarm/scripts/waves.py", "tests/test_swarm.py"], "cases": ["test_swarm.WaveTests.test_fifty_tasks_are_bounded"], "purpose": "behavior"},
         {"paths": [".opencode/skills/opencode-swarm/scripts/demo.py", "tests/test_assurance.py"], "cases": ["test_assurance.Assurance.test_demo_with_aliased_working_directory"]},
@@ -44,7 +46,7 @@
     },
     {
       "id": "ui", "kind": "browser",
-      "argv": ["python", ".opencode/skills/opencode-swarm/scripts/browser.py", "examples/overtime/features.json"],
+      "argv": ["python", ".opencode/skills/opencode-swarm/scripts/browser.py", "examples/overtime/features.json", "--compare-base"],
       "covers": [
         {"paths": ["examples/overtime/ui/*", "examples/overtime/features.json"], "cases": ["submit", "deny-self", "reject", "resubmit", "approve", "pay", "retry"], "purpose": "journey"}
       ]

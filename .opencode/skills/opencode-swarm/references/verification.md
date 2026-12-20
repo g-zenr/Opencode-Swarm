@@ -14,7 +14,7 @@ you to. If a command cannot run, complete independent checks and report the gap.
 ```sh
 python .opencode/skills/opencode-swarm/scripts/guards.py
 node .opencode/skills/opencode-swarm/scripts/model.mjs examples/overtime/contract.json examples/overtime/domain/request.mjs examples/overtime/regressions
-python .opencode/skills/opencode-swarm/scripts/browser.py examples/overtime/features.json
+python .opencode/skills/opencode-swarm/scripts/browser.py examples/overtime/features.json --baseline-revision HEAD
 ```
 
 - Require a nonempty boundary inventory with no violations. Inspect each finding
@@ -84,6 +84,37 @@ Optional `accessibility` enables checks for title, language, landmarks, focus, b
 scenes. Keep capture deterministic. The driver only serves listed static assets
 from the fixture using a synthetic origin. Test real client/server wiring,
 authorization and persistence separately against a disposable system.
+
+## Visual regression
+
+For a trusted local static fixture add `--compare-base` to the browser check
+in the gate manifest. The gate supplies the resolved Git base. When running
+`browser.py` directly, use `--baseline-revision REVISION`. Both apply the
+current feature map to both sets of assets. The base must contain every listed
+asset and support the journey. Use a reviewed reference from the same environment
+with `--baseline FOLDER` for an external set of approved screenshots instead.
+
+An exact PNG match is a fast path. Otherwise the driver compares decoded pixels
+and image sizes. Any difference fails the run. Review each changed step and
+viewport, including deliberate changes. Keep the reference, candidate and
+difference images together. Never silently replace an approved reference.
+A new page or renamed asset may require separate review before a comparable
+baseline exists. Use only trusted revisions and synthetic data.
+
+## HTTP response contracts
+
+Import `verify_response` from `http_contract.py` in a project-owned test.
+Supply an expected mapping, the observed integer status, HTTP headers and raw
+response bytes. Declare `status`, `headers` including content type, and exactly
+one of `json` or `text`. Required header names ignore case and values are exact.
+The helper accepts extra headers but rejects duplicate required headers.
+UTF-8 JSON bodies require the same fields, scalar types, values and array order.
+Duplicate JSON keys fail. Mismatches omit response bodies from error messages.
+For variable data use the project's schema and invariant checks.
+
+The helper does no I/O. In a disposable environment exercise a real handler,
+arrange the caller identity independently, inspect stored effects and retry
+the write. Keep credentials and private payloads out of fixtures and reports.
 
 ## Keep failures reproducible
 

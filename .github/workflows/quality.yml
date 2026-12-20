@@ -51,6 +51,8 @@ jobs:
           python .opencode/skills/opencode-swarm/scripts/gate.py test --base "$BASE"
           python -B .opencode/skills/opencode-swarm/scripts/supervisor.py preview examples/pilot.json --jobs 2 --max-calls 0 > swarm-runs/preview.json
           python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv > swarm-runs/evaluation.json
+      - name: Exercise catalog regressions without provider access
+        run: python -B tests/scenarios.py > swarm-runs/scenarios.json
       - name: Compare six offline runs and verify equivalent output
         run: python tests/benchmark_swarm.py > swarm-runs/benchmark.json
       - name: Publish benchmark, synthetic screenshots and receipts
@@ -62,9 +64,12 @@ jobs:
             swarm-runs/benchmark.json
             swarm-runs/evaluation.json
             swarm-runs/preview.json
+            swarm-runs/scenarios.json
             swarm-runs/proof-*/*.lines.json
             swarm-runs/proof-*/run.json
             swarm-runs/browser-*/*.png
+            swarm-runs/browser-*/reference/*.png
+            swarm-runs/browser-*/diff/*.png
             swarm-runs/browser-*/report.json
           retention-days: 7
           if-no-files-found: error
@@ -82,6 +87,8 @@ jobs:
       - name: Check Windows setup and evaluation catalog
         run: |
           python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tests/scenarios.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B -m unittest discover -s tests -p test_supervisor.py -k test_preview -k test_inspect_quota -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

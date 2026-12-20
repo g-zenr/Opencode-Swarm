@@ -88,6 +88,11 @@ def parse_result(kind, output, argv, existing):
                 data["featureMap"] == digest(feature.read_bytes()) and
                 data["inputs"] == {url: digest(raw) for url, (_, raw) in assets.items()}
                 and set(data["screenshots"]) == expected, "incomplete or stale browser report")
+        require(not data.get("visualChanges"), "unresolved visual changes")
+        if "--baseline-revision" in argv:
+            revision = argv[argv.index("--baseline-revision") + 1]
+            require(data.get("baselineCompared") is True and data.get("baselineRevision") == revision
+                    and data.get("visualChanges") == {}, "missing visual comparison")
         for name, checksum in data["screenshots"].items():
             path = folder / name
             require(not path.is_symlink() and path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
@@ -99,7 +104,7 @@ def parse_result(kind, output, argv, existing):
         actions = set.intersection(*(set(j["actions"]) for j in journeys))
         require(served <= set(assets) and ORIGIN + plan["entry"] in served, "unrecognized browser inputs")
         return {"cases": [step["name"] for step in plan["steps"]],
-                "actions": sorted(actions),
+                "actions": sorted(actions), "baseline": data.get("baselineRevision"),
                 "assets": [feature.as_posix()] + [(feature.parent / url[len(ORIGIN):]).as_posix()
                                                  for url in sorted(served)],
                 "count": len(expected), "report": report.relative_to(Path.cwd().resolve()).as_posix(),
@@ -120,6 +125,9 @@ def execute(check, out, timeout, scan):
     argv = list(check["argv"])
     if argv[0] == "python":
         argv[0] = sys.executable
+    if check["kind"] == "browser" and "--compare-base" in argv:
+        argv.remove("--compare-base")
+        argv.extend(["--baseline-revision", scan["base"]])
     if check["kind"] == "browser" and os.environ.get("SWARM_CHROMIUM"):
         argv += ["--browser", os.environ["SWARM_CHROMIUM"]]
     trace = None

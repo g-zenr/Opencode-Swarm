@@ -115,3 +115,10 @@ import { load } from '../client/orders'
         self.rules[0]["deny_imports"].append("fs/*")
         self.policy()
         self.run_gate(1)
+
+    def test_cycle_boundary(self):
+        self.write("core/total.ts", "import { display } from '../ui/render'\n")
+        self.write("ui/render.ts", "import { total } from '../core/total'\n")
+        self.assertEqual(self.run_gate(1)["findings"][0]["rule"], "keep-core-pure")
+        self.write("core/total.ts", "export const total = 0\n")
+        self.assertFalse(self.run_gate(0)["findings"])

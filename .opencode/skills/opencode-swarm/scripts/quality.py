@@ -28,8 +28,6 @@ SCRIPT = WEB | {".py", ".go", ".java", ".cs", ".rb", ".rs", ".kt", ".php"}
 # Narrow, line-based signals. Ask the reviewer to examine the surrounding code.
 WEB_RULES = [
     ("placeholder-link", "block", r"""<a\b[^>]*\bhref\s*=\s*["'](?:#|javascript:void\(0\))["']"""),
-    ("false-success", "block", r'\bcatch\s*(?:\([^)]*\))?\s*\{\s*return\s+true\s*;?\s*\}'),
-    ("swallowed-error", "review", r'\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}'),
     ("focused-test", "block", r'\b(?:it|test|describe)\.only\s*\('),
     ("skipped-test", "review", r'\b(?:it|test|describe)\.skip\s*\('),
     ("type-escape", "review", r'@ts-(?:ignore|nocheck)\b|\bas any\b'),
@@ -69,6 +67,23 @@ def added_lines(base, path, count):
     return lines
 
 
+def forwards_arguments(function, method):
+    args = function.args
+    if (function.decorator_list or args.vararg or args.kwarg or args.kwonlyargs or args.defaults
+            or len(function.body) != 1 or not isinstance(function.body[0], ast.Return)):
+        return False
+    call = function.body[0].value
+    if isinstance(call, ast.Await):
+        call = call.value
+    if not isinstance(call, ast.Call) or call.keywords:
+        return False
+    names = [arg.arg for arg in args.posonlyargs + args.args]
+    if method and names and names[0] == "self":
+        names = names[1:]
+    return bool(names) and len(names) == len(call.args) and all(
+        isinstance(value, ast.Name) and value.id == name for name, value in zip(names, call.args))
+
+
 def inspect_code(path, text, added):
     suffix = Path(path).suffix.lower()
     rules = COMMON_RULES + (WEB_RULES if suffix in WEB else [])
@@ -81,10 +96,17 @@ def inspect_code(path, text, added):
 
         code = guards.TOKENS.sub(mask, text)
         handler = r"\bon[A-Z]\w*\s*=\s*\{\s*(?:async\s+)?(?:\([^()]*\)|\w+)\s*=>\s*\{\s*;?\s*\}\s*\}"
-        for match in re.finditer(handler, code):
-            line = code.count("\n", 0, match.start()) + 1
-            if any(n in added for n in range(line, line + match[0].count("\n") + 1)):
-                yield dict(path=path, line=line, rule="empty-handler", severity="block")
+        catch = r"\bcatch\s*(?:\([^)]*\))?\s*\{\s*"
+        logged = r"(?:console\.(?:error|warn|log)\s*\([^()]*\)\s*;?\s*)?"
+        # A newline immediately after return ends the JS statement.
+        success = catch + logged + r"return[ \t]+true\s*;?\s*\}"
+        for rule, severity, pattern in (("empty-handler", "block", handler),
+                                        ("false-success", "block", success),
+                                        ("swallowed-error", "review", catch + r"\}")):
+            for match in re.finditer(pattern, code):
+                line = code.count("\n", 0, match.start()) + 1
+                if any(n in added for n in range(line, line + match[0].count("\n") + 1)):
+                    yield dict(path=path, line=line, rule=rule, severity=severity)
     for number, line in enumerate(text.split("\n"), 1):
         if number not in added:
             continue
@@ -109,24 +131,33 @@ def inspect_code(path, text, added):
         return
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            names = set()
+            names, tests = set(), {}
             for item in node.body:
                 if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
                 if item.name in names and item.lineno in added and not item.decorator_list:
                     yield dict(path=path, line=item.lineno, rule="shadowed-function", severity="review")
                 names.add(item.name)
-        if not isinstance(node, ast.ExceptHandler) or len(node.body) != 1:
-            continue
-        body = node.body[0]
-        if node.lineno not in added and body.lineno not in added:
+                touched = any(line in added for line in range(item.lineno, item.end_lineno + 1))
+                if item.name.startswith("test_") and not item.decorator_list:
+                    key = (type(item), ast.dump(item.args), tuple(map(ast.dump, item.body)))
+                    if key in tests and (touched or tests[key]):
+                        yield dict(path=path, line=item.lineno, rule="duplicate-test", severity="review")
+                    tests[key] = touched
+                elif touched and forwards_arguments(item, isinstance(node, ast.ClassDef)):
+                    yield dict(path=path, line=item.lineno, rule="forwarding-wrapper", severity="review")
+        if not isinstance(node, ast.ExceptHandler):
             continue
         broad = node.type is None or (isinstance(node.type, ast.Name)
                                       and node.type.id in {"BaseException", "Exception"})
-        if broad and isinstance(body, ast.Pass):
+        if not broad:
+            continue
+        last = node.body[-1]
+        if node.lineno not in added and last.lineno not in added:
+            continue
+        if len(node.body) == 1 and isinstance(last, ast.Pass):
             yield dict(path=path, line=node.lineno, rule="swallowed-error", severity="block")
-        if (broad and isinstance(body, ast.Return) and isinstance(body.value, ast.Constant)
-                and body.value.value is True):
+        if isinstance(last, ast.Return) and isinstance(last.value, ast.Constant) and last.value.value is True:
             yield dict(path=path, line=node.lineno, rule="false-success", severity="block")
 
 

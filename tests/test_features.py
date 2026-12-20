@@ -25,6 +25,8 @@ class FeatureMapTests(unittest.TestCase):
                     "steps": [{"name": "first", "text": {"p": "Example"}}]}
             file = root / "features.json"
             for invalid in [{"assets": ["../index.html"]}, {"viewports": {"../bad": [320, 720]}},
+                            {"viewports": {"a-b": [320, 720], "a": [320, 720]},
+                             "steps": [dict(name=n, text={"p": "Example"}) for n in ("c", "b-c")]},
                             {"steps": []}, {"steps": [{"name": "one", "text": {}}]},
                             {"steps": plan["steps"] * 2}, {"entry": "unknown.html"}]:
                 file.write_text(json.dumps({**plan, **invalid}), encoding="utf-8")

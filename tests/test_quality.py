@@ -247,3 +247,54 @@ Give the tested input and observed output.
     def test_missing_skill_description(self):
         self.write(".opencode/skills/sample/SKILL.md", "---\nname: sample\n---\n## Evidence\nGive the outcome.\n")
         self.assertIn("skill-description", str(self.scan(code=1)["findings"]))
+
+    def test_forwarding_wrapper_and_public_boundary(self):
+        self.write("adapter.py", "def read(key):\n    return store.read(key)\n")
+        self.assertEqual([item["rule"] for item in self.scan()["findings"]], ["forwarding-wrapper"])
+        method = "class Adapter:\n    def read(self, key):\n        return self.store.read(key)\n"
+        self.write("adapter.py", method)
+        self.assertEqual([item["rule"] for item in self.scan()["findings"]], ["forwarding-wrapper"])
+        for source in (method.replace("store.read(key)", "store.read(key.strip())"),
+                       "def read(key):\n    return store.read(key.strip())\n",
+                       "@route\ndef read(key):\n    return store.read(key)\n",
+                       "def read(key):\n    verify(key)\n    return store.read(key)\n"):
+            self.write("adapter.py", source)
+            self.assertFalse(self.scan()["findings"])
+
+    def test_duplicate_test_bodies(self):
+        self.write("test_item.py", "def test_reduce():\n    assert reduce(3) == 2\n"
+                                   "def test_decrease():\n    assert reduce(3) == 2\n")
+        self.assertEqual([item["rule"] for item in self.scan()["findings"]], ["duplicate-test"])
+        self.write("test_item.py", "def test_reduce():\n    assert reduce(3) == 2\n"
+                                   "def test_at_zero():\n    assert reduce(0) == 0\n")
+        self.assertFalse(self.scan()["findings"])
+
+    def test_logged_failure_still_returns_success(self):
+        source = "def store():\n    try:\n        write()\n    except Exception:\n        log()\n        return True\n"
+        self.write("store.py", source)
+        self.assertEqual(self.scan(code=1)["findings"][0]["rule"], "false-success")
+        self.write("store.py", source.replace("return True", "raise"))
+        self.assertFalse(self.scan()["findings"])
+
+    def test_multiline_web_failure(self):
+        source = "try { await save() } catch (err) {\n  /* ignored */\n  return true\n}\n"
+        self.write("save.ts", source)
+        self.assertEqual([item["rule"] for item in self.scan(code=1)["findings"]], ["false-success"])
+        self.write("save.ts", source.replace("/* ignored */", "console.error(err);"))
+        self.assertEqual([item["rule"] for item in self.scan(code=1)["findings"]], ["false-success"])
+        self.write("save.ts", source.replace("return true", "return\ntrue"))
+        self.assertFalse(self.scan()["findings"])
+        self.write("save.ts", source.replace("return true", "throw err"))
+        self.assertFalse(self.scan()["findings"])
+
+    def test_type_escape_and_repair(self):
+        self.write("parse.ts", "const user = raw as any\n")
+        self.assertEqual([item["rule"] for item in self.scan()["findings"]], ["type-escape"])
+        self.write("parse.ts", "const user = parseUser(raw)\n")
+        self.assertFalse(self.scan()["findings"])
+
+    def test_name_and_comment_cleanup(self):
+        self.write("parse.ts", "// This function parses the code\nconst parseCodeV2Final = parse\n")
+        self.assertEqual([f["rule"] for f in self.scan()["findings"]], ["narration", "vague-name"])
+        self.write("parse.ts", "// Keep the legacy export for existing clients.\nexport const parseV2 = parse\n")
+        self.assertFalse(self.scan()["findings"])
