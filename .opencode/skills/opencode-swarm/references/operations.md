@@ -76,7 +76,25 @@ The receipt includes the lines observed during passing cases. For a changed
 Python module containing functions, importing definitions alone earns no credit.
 Each failure or persistence case must reach the file. Tracing excludes child
 processes. Add a direct test for code otherwise exercised only through a CLI.
-Inspect assertions separately. A line hit cannot prove the correct outcome.
+For release, each passing case credited with executing a changed Python file
+must reach an assertion directly in the test method. Use a Python assert or
+a standard unittest assertion with positional operands. Write each assertion
+on its own line. Put the body of an expected-exception context on the next
+line so the trace can distinguish the assertion from the exception. The gate
+uses conservative syntax checks to exclude simple constant checks, direct
+self-comparisons and assertions in unexecuted branches. Helper-only
+assertions, custom matchers and generated tests may need a direct outcome
+check. The trace report now has separate `executed` and `assertions` maps.
+Inspect the outcome manually. An unrelated assertion can still run in the
+same test.
+
+The `impact` report combines local imports before and after the change. Review
+`direct` callers, `indirect` callers and `tests`, including consumers of deleted
+modules. Run relevant tests even when the changed file has no direct test.
+Check `skipped` paths manually. Static resolution covers local Python and
+JavaScript or TypeScript imports with common extensions and index files.
+Aliases, runtime loading, package resolution and generated bundles may require
+manual tracing. Investigate new circular dependencies before proceeding.
 
 Use `guards` for inventory and `command` for extra build, type or lint checks.
 Neither substitutes for a behavioral test. The model contract can specify
@@ -130,7 +148,8 @@ Output lists task IDs without task prompts. Keep even these IDs private.
 - `minimum_calls` counts remaining worker launches if every attempt succeeds.
   A writer from a failed wave must redo its work. After a worker failure, each verified
   cached reader costs no additional call. If all workers finished but the
-  combined checks failed, the entire wave must run again. Calls can include multiple model steps.
+  combined checks failed, the default is to replay the entire wave.
+  An eligible economy repair retains verified readers. Calls can include multiple model steps.
 - `shortfall` is the number of missing calls under the chosen cap. `spare_calls`
   is the remaining margin after the first pass. Neither measures provider quota.
   With `--adaptive` the forecast uses current CPU capacity and prior token
@@ -182,6 +201,12 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   contain multiple model steps. `--max-tokens` defaults to zero (off), checks
   reported input plus output between waves, and pauses on unknown usage when
   enabled. An in-flight wave can exceed it. These controls cannot enforce cost.
+- For preview or start, `--reserve-tokens N` needs a positive `--max-tokens`
+  at least as large as N. Plan N tokens per uncached launch. New waves narrow
+  to fit the remaining allowance. A fixed retry that cannot fit pauses before
+  dispatch. Preview reports `reserved_tokens` and flags `TOKEN_RESERVE` if the
+  first pass exceeds the remaining allowance. Actual reports replace estimates
+  after each wave. A reservation cannot cap an in-flight request.
 - Optional `--adaptive` narrows new waves using CPU count, calls left and
   observed token use. A retry preserves the original wave. `--repair-rounds 1`
   or `2` lets a single writer try a fresh patch after an eligible check fails.
@@ -192,9 +217,14 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   three matching check IDs from the latest 20 local run records for the same
   paths and manifest. Reproduce before promoting a lesson to a shared test.
   These hints grant no approval or executable permissions.
+- On start, combine `--economy` with `--repair-rounds 1` or `2` to reuse
+  read-only results during an eligible repair with exactly one writer.
+  Each reuse checks the same base commit, assignment, model and report digest.
+  Only the writer retries. Verify the combined candidate again before accepting
+  any work or releasing dependents. See `reader_reuses` after acceptance.
 - Never switch provider or buy credits. Quota and authentication failures pause.
   Retry one transient failure after backoff. Three attempts per task maximum.
-  A worker failure retains successful reader reports for the same inputs. A failed integration check replays the whole wave. Calls are reserved before launch.
+  A worker failure retains successful reader reports for the same inputs. A failed integration check replays the whole wave by default. Calls are reserved before launch.
   Inspect `state.json`, worker reports and gate logs locally. They can contain
   sensitive text. Do not send them to other services.
 - After a quota reset, use recover with the same run ID and unchanged base.

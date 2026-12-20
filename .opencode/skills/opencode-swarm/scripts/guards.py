@@ -44,7 +44,7 @@ def load_policy():
     return rules
 
 
-def imports(path, source):
+def imports(path, source, *, relative_web_only=False):
     folder = posixpath.dirname(path)
     if path.endswith(".py"):
         try:
@@ -77,8 +77,9 @@ def imports(path, source):
             spec = token[1:-1]
             if "${" not in spec and "\\" not in spec:
                 if spec.startswith("."):
-                    spec = posixpath.normpath(posixpath.join(folder, spec))
-                yield line, spec
+                    yield line, posixpath.normpath(posixpath.join(folder, spec))
+                elif not relative_web_only:
+                    yield line, spec
         recent = recent[-1:] + [token]
 
 

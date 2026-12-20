@@ -163,7 +163,7 @@ def execute(check, out, timeout, scan):
                                 argv, existing))
     if trace:
         raw = trace.read_bytes()
-        details.update(executed=json.loads(raw), report=trace.as_posix(), sha256=digest(raw))
+        details.update(**json.loads(raw), report=trace.as_posix(), sha256=digest(raw))
     return details
 
 
@@ -177,7 +177,7 @@ def run(args):
     folder = Path(tempfile.mkdtemp(prefix="proof-", dir=ROOT)).resolve().relative_to(Path.cwd().resolve())
     receipt = folder / "run.json"
     report = {"status": "FAIL", "receipt": receipt.as_posix(), "snapshot": start,
-              "findings": scan["findings"], "checks": [], "skills": scan["skills"], "metrics": {}}
+              "findings": scan["findings"], "impact": scan["impact"], "checks": [], "skills": scan["skills"], "metrics": {}}
     try:
         require(not any(f["severity"] == "block" for f in scan["findings"]), "blocking static findings")
         if args.mode == "release":
@@ -246,6 +246,7 @@ def main():
         for check in result["checks"]:
             check.pop("cases", None)
             check.pop("executed", None)
+            check.pop("assertions", None)
         print(json.dumps(result, indent=2))
         return int(result["status"] == "FAIL")
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

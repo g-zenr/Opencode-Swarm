@@ -28,6 +28,10 @@ decorators, public callers, parameterized cases and compatibility requirements.
 A handler that logs an error can still mislead its caller by reporting success.
 Force the failed operation and check both the response and lasting effects.
 
+Compare both source locations in a duplicate-logic warning. Confirm that the
+rules should evolve together before sharing an implementation. When branches
+match, check condition side effects and missing behavior before deleting a branch.
+
 ## Evidence
 
 For every concern provide the path, symbol and user or maintenance cost.

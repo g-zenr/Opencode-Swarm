@@ -298,3 +298,45 @@ Give the tested input and observed output.
         self.assertEqual([f["rule"] for f in self.scan()["findings"]], ["narration", "vague-name"])
         self.write("parse.ts", "// Keep the legacy export for existing clients.\nexport const parseV2 = parse\n")
         self.assertFalse(self.scan()["findings"])
+
+    def test_renamed_copy_and_distinct_rules(self):
+        self.write("price.py", "def gross(amount):\n    tax = amount * 2\n    return amount + tax\n")
+        self.commit()
+        source = "def calculate(base):\n    fee = base * 2\n    return base + fee\n"
+        copy = self.write("cost.py", source)
+        finding, = self.scan()["findings"]
+        self.assertEqual((finding["rule"], finding["related"]), ("duplicate-logic", "price.py:1"))
+        copy.write_text(source.replace("* 2", "* 3"))
+        self.assertFalse(self.scan()["findings"])
+
+    def test_ignored_decision(self):
+        self.write("choice.py", "def choose(flag):\n    if flag:\n        return 4\n    else:\n        return 4\n")
+        self.assertEqual(self.scan()["findings"][0]["rule"], "identical-branches")
+
+    def test_dependency_impact_and_cycle(self):
+        self.write("core/cost.ts", "export const price = 1\n")
+        self.write("core/index.ts", "export {price} from './cost'\n")
+        self.write("tests/price.ts", "import {price} from '../core'\n")
+        self.commit()
+        path = self.write("core/cost.ts", "import './index'\nexport const price = 2\n")
+        result = self.scan(code=1)
+        self.assertEqual(result["impact"]["direct"], ["core/index.ts"])
+        self.assertIn("tests/price.ts", result["impact"]["tests"])
+        self.assertIn("import-cycle", {item["rule"] for item in result["findings"]})
+        path.unlink()
+        self.assertIn("tests/price.ts", self.scan()["impact"]["tests"])
+
+    def test_web_assertion_compares_distinct_values(self):
+        self.write("sort.test.ts", "expect(rows).toEqual(rows)\nassert.strictEqual(1, 1)\n"
+                   "// expect(a).toBe(a)\nexpect(a).toBe(b)\n")
+        self.assertEqual([(x['rule'], x['line']) for x in self.scan()["findings"]],
+                         [("self-comparison", 1), ("self-comparison", 2)])
+
+    def test_external_package_cannot_create_local_cycle(self):
+        self.write("path.js", "import './entry.js'\n")
+        self.write("entry.js", "export const root = 1\n")
+        self.commit()
+        self.write("entry.js", "import path from 'path'\n")
+        self.assertFalse(self.scan()["findings"])
+        self.write("entry.js", "import path from './path'\n")
+        self.assertEqual(self.scan(code=1)["findings"][0]["rule"], "import-cycle")

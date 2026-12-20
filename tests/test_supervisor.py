@@ -451,3 +451,35 @@ time.sleep(3)
         for call in range(1, 4):
             log = self.repo / f"swarm-runs/pilot/gate-{call}.log"
             self.assertEqual(json.loads(log.read_bytes())["status"], "FAIL")
+
+    def test_economy_repair_reuses_reader(self):
+        state = self.start([task("read", writes=False), task("fix", "bad")], "--jobs", "2",
+                           "--max-calls", "3", "--repair-rounds", "1", "--economy")
+        self.assertEqual(state["status"], "CANDIDATE")
+        self.assertEqual(state["attempts"], {"read": 1, "fix": 2})
+        self.assertEqual(state["reader_reuses"], 1)
+        self.assertEqual(state["calls"], 3)
+        self.assertEqual(len(state["gates"]), 1)
+
+    def test_reserve_throttles_then_stops(self):
+        state = self.start([task("a", writes=False), task("b", writes=False)], "--jobs", "2",
+                           "--max-tokens", "25", "--reserve-tokens", "15")
+        self.assertEqual((state["done"], state["status"], state["calls"]), (["a"], "BUDGET", 1))
+        self.assertIn("TOKEN_RESERVE", self.run_cli("inspect", "pilot")["blockers"])
+
+    def test_preview_token_reservations(self):
+        self.plan.write_text(json.dumps([task("a", writes=False), task("b", writes=False)]))
+        args = ["preview", str(self.plan), "--jobs", "2", "--reserve-tokens", "15"]
+        with self.assertRaises(ValueError):
+            self.run_cli(*args)
+        limited = self.run_cli(*args, "--max-tokens", "25")
+        self.assertEqual(limited["waves"], [["a"], ["b"]])
+        self.assertEqual(limited["blockers"], ["TOKEN_RESERVE"])
+        exact = self.run_cli(*args, "--max-tokens", "30")
+        self.assertEqual((exact["reserved_tokens"], exact["blockers"], exact["waves"]), (30, [], [["a", "b"]]))
+
+    def test_completed_candidate_has_no_pending_reservation(self):
+        state = self.start([task("only", writes=False)], "--max-tokens", "10", "--reserve-tokens", "10")
+        self.assertEqual((state["status"], state["tokens"]), ("CANDIDATE", 15))
+        preview = self.run_cli("inspect", "pilot")
+        self.assertEqual((preview["minimum_calls"], preview["reserved_tokens"], preview["blockers"]), (0, 0, []))

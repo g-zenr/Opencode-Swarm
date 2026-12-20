@@ -14,8 +14,10 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".opencode/skills/opencode-swarm/scripts"))
+import impact
 import evidence
 import gate
+import guards
 import quality
 import trace_cases
 
@@ -47,7 +49,7 @@ class Assurance(unittest.TestCase):
                 status = trace_cases.run(path, [str(Path(quality.__file__))],
                                          ["test_payments.Payments.test_same_id_in_two_tenants"])
             self.assertEqual(status, 0)
-            recorded = json.loads(path.read_text())
+            recorded = json.loads(path.read_text())["executed"]
             self.assertTrue(recorded)
             self.assertTrue(all(not hits for hits in recorded.values()))
 
@@ -183,10 +185,24 @@ class Assurance(unittest.TestCase):
         import scenarios
         report = scenarios.run(["075"])
         self.assertEqual((report["passed"], report["model_trials"]), (1, 0))
-        for invalid in ([], ["001"], ["075", "075"]):
+        for invalid in ([], ["101"], ["075", "075"]):
             with self.assertRaises(ValueError):
                 scenarios.run(invalid)
         skipped = unittest.FunctionTestCase(lambda: self.skipTest("missing setup"))
-        for suite in (unittest.TestSuite(), unittest.TestSuite([skipped])):
+        empty = unittest.FunctionTestCase(lambda: None)
+        for suite in (unittest.TestSuite(), unittest.TestSuite([skipped]), unittest.TestSuite([empty])):
             with patch.object(unittest.defaultTestLoader, "loadTestsFromName", return_value=suite):
                 self.assertEqual(scenarios.run(["075"])["passed"], 0)
+
+    def test_package_impact(self):
+        edges = impact.graph({"pkg/a.py": [(1, "pkg/b")], "pkg/b/__init__.py": [(1, "lib")],
+                              "lib.py": [], "pkg/ignored.py": []})
+        self.assertEqual(impact.reachable(edges, ["pkg/a.py"]), {"pkg/a.py", "pkg/b/__init__.py", "lib.py"})
+        first, = impact.implementations("def merge(x):\n    y = x + 1\n    return y\n")
+        second, = impact.implementations("def add(n):\n    m = n + 1\n    return m\n")
+        self.assertEqual(first, second)
+
+    def test_external_and_relative_web_imports(self):
+        source = "import path from 'path'\nimport local from './path'\n"
+        self.assertEqual(list(guards.imports("entry.ts", source)), [(1, "path"), (2, "path")])
+        self.assertEqual(list(guards.imports("entry.ts", source, relative_web_only=True)), [(2, "path")])

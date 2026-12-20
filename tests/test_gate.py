@@ -326,3 +326,24 @@ class Totals(unittest.TestCase):
         self.write("ui/style.css", "p {margin-left:4px}")
         passed = self.cli("test")
         self.assertEqual(passed["checks"][-1]["baseline"], passed["snapshot"]["head"])
+
+    def test_release_requires_executed_assertion(self):
+        for line in ("pass", "self.assertTrue(True)", "self.assertRaises(Exception)",
+                     "assert 1 == 1 or feature.total", "assert not (feature.total != feature.total)",
+                     "self.assertEqual(feature.total, 3) if False else self.assertEqual(1, 1)",
+                     "return; assert feature.total == 999", "assert bool(1)", "self.assertEqual(1, len([1]))",
+                     "try:\n            assert feature.total == 0\n        except AssertionError:\n            pass",
+                     "try:\n            self.assertEqual(feature.total, 0)\n        except AssertionError:\n            pass",
+                     "class Stub:\n            def assertTrue(self,x): pass\n        Stub().assertTrue(feature.total)",
+                     "if feature.total == 0: assert feature.total == 0", "assert True or feature.total", "self.assertEqual(feature.total, feature.total)",
+                     "if feature.total == 0:\n            self.assertEqual(feature.total, 0)"):
+            self.write("test_total.py", "import unittest\nclass Totals(unittest.TestCase):\n"
+                       "    def test_total(self):\n        import feature\n        " + line + "\n")
+            manifest = json.loads((self.root / "swarm.checks.json").read_text())
+            manifest["checks"][0]["covers"][0]["paths"] = ["feature.py", "test_total.py"]
+            self.write("swarm.checks.json", json.dumps(manifest))
+            result = self.cli("release", "--evidence", self.review(), code=1)
+            self.assertIn("assertion", result["error"])
+        self.write("test_total.py", "import unittest\nclass Totals(unittest.TestCase):\n"
+                   "    def test_total(self):\n        import feature\n        assert feature.total == 3\n")
+        self.assertEqual(self.cli("release", "--evidence", self.review())["status"], "REVIEWED")

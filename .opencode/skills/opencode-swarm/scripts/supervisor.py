@@ -217,6 +217,9 @@ def patch_for(directory, task, base):
 
 def capacity(settings, state, left):
     jobs = settings["jobs"]
+    if settings.get("reserve_tokens"):
+        available = settings["max_tokens"] - state.get("tokens", 0)
+        jobs = min(jobs, max(1, available // settings["reserve_tokens"]))
     if not settings.get("adaptive"):
         return jobs
     jobs = min(jobs, left, os.cpu_count() or 1)
@@ -377,13 +380,16 @@ def preview(tasks, settings, folder=None, state=None):
                 blockers.append("UNKNOWN_USAGE")
             if state["tokens"] >= settings["max_tokens"]:
                 blockers.append("TOKEN_BUDGET")
+    reserve = settings.get("reserve_tokens", 0)
+    available = settings["max_tokens"] - (state["tokens"] if state else 0)
     waves = []
     required = 0
     while len(done) < len(tasks):
         width = settings["jobs"]
-        if settings.get("adaptive"):
-            # Future usage is unknown. Hold past observations fixed for the forecast.
-            width = capacity(settings, state or {"calls": 0}, max(1, left - required))
+        if settings.get("adaptive") or reserve:
+            forecast = dict(state or {"calls": 0})
+            forecast["tokens"] = settings["max_tokens"] - available + required * reserve
+            width = capacity(settings, forecast, max(1, left - required))
         if state and not waves:
             width = state.get("width", width)
         readers = cached if not waves else []
@@ -392,12 +398,14 @@ def preview(tasks, settings, folder=None, state=None):
         waves.append(ids)
         done.extend(readers + ids)
         required += len(ids)
+    if required and reserve and required * reserve > available:
+        blockers.append("TOKEN_RESERVE")
     if required > left:
         blockers.append("CALL_BUDGET")
     if state and any(state["attempts"].get(name, 0) >= 3 for batch in waves for name in batch):
         blockers.append("ATTEMPT_LIMIT")
     return dict(status="PREVIEW", provider_calls=0, checkpoint_status=state["status"] if state else None,
-                waves=waves, cached_readers=cached, calls_left=left, minimum_calls=required,
+                waves=waves, reserved_tokens=required * reserve, cached_readers=cached, calls_left=left, minimum_calls=required,
                 shortfall=max(0, required - left), spare_calls=max(0, left - required), blockers=blockers)
 
 
@@ -417,7 +425,8 @@ def supervise(folder, state):
         # Cached readers are still pending until integration. Never expose them to dependents.
         width = state.setdefault("width", capacity(settings, state, left))
         batch = pending(tasks, state["done"], width, settings["writers"], cached)
-        if len(batch) > left:
+        reserve = settings.get("reserve_tokens", 0)
+        if len(batch) > left or (reserve and len(batch) * reserve > settings["max_tokens"] - state["tokens"]):
             return save(folder, state, "BUDGET")
         if any(state["attempts"].get(task["id"], 0) >= 3 for task in batch):
             return save(folder, state, "ATTEMPT_LIMIT")
@@ -466,20 +475,22 @@ def supervise(folder, state):
                 time.sleep(2)
                 continue
             return state
-        state["reads"].clear()
         if not integrate(folder, state, outputs):
             check = state.get("failed_check")
-            task = batch[0]
-            name = task["id"]
+            writers = [task["id"] for task in batch if task["writes"]]
+            name = writers[0] if len(writers) == 1 else None
             repairs = state.setdefault("repairs", {})
-            if (check and len(batch) == 1 and task["writes"] and not cached
+            if (check and name and (settings.get("economy") or (len(batch) == 1 and not cached))
                     and state["attempts"][name] < 3
                     and repairs.get(name, 0) < settings.get("repair_rounds", 0)):
                 repairs[name] = repairs.get(name, 0) + 1
                 state.setdefault("feedback", {})[name] = check
                 save(folder, state, "REPAIR")
                 continue
+            state["reads"].clear()
             return save(folder, state, "CHECK_FAILED")
+        state["reader_reuses"] = state.get("reader_reuses", 0) + len(cached)
+        state["reads"].clear()
         state.pop("width", None)
         for task in batch:
             check = state.get("feedback", {}).pop(task["id"], None)
@@ -504,11 +515,13 @@ def arguments(args=None):
             command.add_argument("--jobs", type=int, default=1)
             command.add_argument("--writers", type=int, default=1)
             command.add_argument("--max-calls", type=int, default=10)
+            command.add_argument("--max-tokens", type=int, default=0)
+            command.add_argument("--reserve-tokens", type=int, default=0)
         if mode == "start":
             command.add_argument("--model", required=True)
             command.add_argument("--recall", action="store_true")
+            command.add_argument("--economy", action="store_true")
             command.add_argument("--repair-rounds", type=int, choices=range(3), default=0)
-            command.add_argument("--max-tokens", type=int, default=0)
             command.add_argument("--timeout", type=int, default=600)
         if mode == "recover":
             command.add_argument("--retry-interrupted", action="store_true")
@@ -520,6 +533,7 @@ def read_plan(args):
     safe_plan(tasks, args.jobs, args.writers)
     minimum = 0 if args.mode == "preview" else 1
     require(minimum <= args.max_calls <= 150, f"choose {minimum}..150 calls")
+    require(0 <= args.reserve_tokens <= args.max_tokens, "reserve must fit the token limit")
     return tasks
 
 
@@ -559,7 +573,7 @@ def dispatch(args):
             folder.mkdir()
             settings = {key: getattr(args, key) for key in ("model", "jobs", "writers", "max_calls",
                                                            "max_tokens", "timeout", "adaptive",
-                                                           "repair_rounds", "recall")}
+                                                           "repair_rounds", "recall", "economy", "reserve_tokens")}
             state = dict(base=head("."), head=head("."), settings=settings, plan=tasks, attempts={},
                          history=[], gates=[], reads={}, inputs=fingerprint([tasks, settings]),
                          calls=0, tokens=0, unknown_usage=0, done=[], active=[], started=time.time())

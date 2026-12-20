@@ -28,6 +28,10 @@ For finite workflows list independent state values and permitted edges.
 Include denied actors and retries. Replay saved failure sequences first and
 check every declared state/event pair. Exercise the real persistence layer separately.
 
+For a Python release, assert the observable outcome directly in each mapped
+test method. Compare the recorded assertion sites with the executed lines.
+Change the expected value in a disposable copy to confirm the test can fail.
+
 ## Evidence
 
 Return a requirement-to-test map and focused red/green results, plus applicable

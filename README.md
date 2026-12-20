@@ -1,10 +1,22 @@
-# OpenCode Swarm v6.2
+# OpenCode Swarm v6.3
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and uses separate specification, quality and integration reviews for release.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
 
-## Run the 6.2 checks without OpenCode
+## What changed in 6.3
+
+- Review Python branches with identical outcomes and repeated implementations
+  across files even when local names differ. Warnings include source locations.
+- See direct and indirect callers, affected tests and skipped files in the
+  quality report. A new import edge that closes a cycle blocks the gate.
+- Python release evidence pairs file execution with observed assertions in
+  the same passing case. Inspect the receipt for the exact lines.
+- Set a per-worker token reservation before dispatch. Opt into reader reuse
+  during bounded single-writer repairs with `--economy`.
+- Run 35 offline regressions, including all ten database scenarios.
+
+## Run the 6.3 checks without OpenCode
 
 From the repository root, use Python 3.10+ and Git. The scenario runner uses
 disposable checkouts, SQLite and a loopback HTTP server. No API key is required.
@@ -15,17 +27,23 @@ python -B tests/scenarios.py
 
 To reproduce only the quota and repair-limit checks, run
 `python -B tests/scenarios.py --case 096 --case 100`. Each case must run exactly one
-successful test. Missing tests, empty suites, skips and failures return a nonzero exit code.
+successful test with an observed assertion. Missing tests, empty suites,
+skips, assertion-free cases and failures return a nonzero exit code.
 
 | [Catalog](evals/scenarios.tsv) IDs | Offline behavior exercised |
 | --- | --- |
+| 001, 004, 007, 014 | Tied cursors, zero prices, date boundaries and optional categories |
+| 016, 018, 023, 027 | Import recovery, partial assignments, refunds and primary addresses |
 | 041–045, 049–050 | Review signals for redundant wrappers, naming, comments, empty controls, false success, duplicated tests and type escapes |
-| 075, 090, 094 | Foreign-key protection, HTTP error redaction and a forbidden import direction |
+| 061, 062, 066 | Idempotent writes, concurrent edits and bounded lookup counts |
+| 071–080 | SQLite migrations, integrity, contention, report plans, rollback and restart |
+| 090, 094 | HTTP error redaction and a forbidden import direction |
 | 096–100 | Quota recovery, interruption, conflicting ownership, stale evidence and a bounded repair loop |
 
-These are 15 focused regression tests drawn from the full suite. They exercise
-selected parts of each scenario. The other 85 prompts remain available for
-evaluation. Live model trials are separate and never run from this command.
+These tests exercise selected behaviors in this repository and disposable
+reference fixtures. SQLite serializes competing writers. Run concurrency and
+migration tests on the target database before deployment. The other 65
+prompts remain available for evaluation. Live model trials are separate and never run from this command.
 
 For the [six-request HTTP contract](examples/overtime/http.json) and error
 controls, run `python -B -m unittest discover -s tests -p test_journey.py -k contract -k storage -v`.
@@ -48,6 +66,11 @@ The pilot schedules two readers together and one review afterward. Expect
 `provider_calls` of 0, `minimum_calls` of 3 and `CALL_BUDGET`. Substitute
 your own plan and chosen cap to check dependencies, file conflicts and the
 minimum calls needed if each worker succeeds the first time.
+
+To preview a token budget, run
+`python -B "$s/supervisor.py" preview examples/pilot.json --jobs 2 --max-tokens 2500 --reserve-tokens 1000`.
+Three workers need a planned 3,000 tokens, so the report includes `TOKEN_RESERVE`.
+Actual usage is unknown until workers return.
 
 For an existing supervised run, use `python -B "$s/supervisor.py" inspect RUN`
 with its run ID. The report shows which readers can be reused, which writers

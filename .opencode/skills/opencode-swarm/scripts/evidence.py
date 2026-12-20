@@ -106,8 +106,11 @@ def coverage(checks, results, scan, release):
                     reached = result.get("executed", {})
                     per_case = [reached.get(case, {}).get(file, []) for case in rule["cases"]]
                     entry["executed"] = sorted(set().union(*per_case))
+                    entry["assertions"] = {case: result.get("assertions", {}).get(case, [])
+                                           for case in rule["cases"] if reached.get(case, {}).get(file)}
                     if release:
                         require(entry["executed"], "mapped case did not execute " + file)
+                        require(all(entry["assertions"].values()), "no executed nontrivial assertion for " + file)
                         if purpose in ("failure", "persistence"):
                             require(all(per_case), "one or more claimed cases did not execute " + file)
                 matched.setdefault(file, []).append(entry)

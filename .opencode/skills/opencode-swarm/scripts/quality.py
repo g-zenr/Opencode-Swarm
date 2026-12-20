@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 import guards
+import impact
 from instructions import inspect_instructions
 
 CORE = {"poteto-mode", "anti-ai-slop", "coding-standards", "test-engineering", "independent-qa"}
@@ -100,6 +101,14 @@ def inspect_code(path, text, added):
         logged = r"(?:console\.(?:error|warn|log)\s*\([^()]*\)\s*;?\s*)?"
         # A newline immediately after return ends the JS statement.
         success = catch + logged + r"return[ \t]+true\s*;?\s*\}"
+        if impact.test_path(path):
+            same = r"([a-zA-Z_$][\w.$]*|[0-9]+)"
+            for pattern in (rf"\bexpect\(\s*{same}\s*\)\s*\.to(?:Be|Equal)\(\s*\1\s*\)",
+                            rf"\bassert\.(?:equal|strictEqual|deepStrictEqual)\(\s*{same}\s*,\s*\1\s*[,)]"):
+                for match in re.finditer(pattern, code):
+                    line = code.count("\n", 0, match.start()) + 1
+                    if any(n in added for n in range(line, line + match[0].count("\n") + 1)):
+                        yield dict(path=path, line=line, rule="self-comparison", severity="review")
         for rule, severity, pattern in (("empty-handler", "block", handler),
                                         ("false-success", "block", success),
                                         ("swallowed-error", "review", catch + r"\}")):
@@ -146,6 +155,13 @@ def inspect_code(path, text, added):
                     tests[key] = touched
                 elif touched and forwards_arguments(item, isinstance(node, ast.ClassDef)):
                     yield dict(path=path, line=item.lineno, rule="forwarding-wrapper", severity="review")
+        if (isinstance(node, (ast.If, ast.IfExp)) and node.orelse
+                and any(n in added for n in range(node.lineno, node.end_lineno + 1))):
+            left, right = node.body, node.orelse
+            if isinstance(node, ast.If):
+                left, right = ast.Module(body=left, type_ignores=[]), ast.Module(body=right, type_ignores=[])
+            if ast.dump(left) == ast.dump(right):
+                yield dict(path=path, line=node.lineno, rule="identical-branches", severity="review")
         if not isinstance(node, ast.ExceptHandler):
             continue
         broad = node.type is None or (isinstance(node.type, ast.Name)
@@ -202,6 +218,10 @@ def inspect_tree(revision, required):
             findings.extend(inspect_code(path, text, added))
             if rules and not policy_changed:
                 findings.extend(guards.violations(rules, path, text, added))
+    affected, structural = impact.analyze(base, paths, git)
+    findings.extend(structural)
+    if affected.get("direct") or any(item["rule"] == "import-cycle" for item in structural):
+        skills.add("architecture-review")
     if "database-standards" in skills or "backend-standards" in skills:
         skills.add("security-review")
     template = {"reviews": {name: {"reviewer": "", "status": "PENDING", "evidence": ""}
@@ -209,7 +229,7 @@ def inspect_tree(revision, required):
                 "revision": digest.hexdigest(), "reviewer": "", "builders": [],
                 "checks": {k: {"status": "PENDING", "evidence": ""} for k in sorted(skills)},
                 "metrics": dict.fromkeys(METRICS)}
-    return dict(base=base, files=paths, skills=sorted(skills), findings=findings, template=template)
+    return dict(base=base, impact=affected, files=paths, skills=sorted(skills), findings=findings, template=template)
 
 
 def nonempty(value):

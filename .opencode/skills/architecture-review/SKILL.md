@@ -22,6 +22,10 @@ For projects with swarm.policy.json, run the import inventory from the coordinat
 Add a project-specific constraint only after checking a forbidden example and
 the supported alternative. Trace indirect dependencies with the host analyzer.
 
+Use the impact report to trace callers and affected tests across the old and
+new import graphs. Inspect skipped files, dynamic imports and module aliases
+manually. Break a new cycle at the ownership boundary and rerun the scan.
+
 ## Evidence
 
 Report the selected boundary, reason, caller impact, compatibility check and
