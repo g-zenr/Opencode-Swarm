@@ -13,8 +13,10 @@ import impact
 from instructions import inspect_instructions
 
 CORE = {"poteto-mode", "anti-ai-slop", "coding-standards", "test-engineering", "independent-qa"}
+UI_PATHS = r"\.(jsx|tsx|svelte|vue|html?|css|scss|less)$|/(web|ui|frontend|components|pages|views)/|(^|/)DESIGN\.md$"
 ROUTES = {
-    "frontend-standards": r"\.(jsx|tsx|svelte|vue|html?|css|scss|less)$|/(web|ui|frontend|components|pages|views)/",
+    "frontend-standards": UI_PATHS,
+    "ui-design-system": UI_PATHS,
     "backend-standards": r"/(api|backend|services?|server|controllers?|routes?|workers?|jobs)/|\.(py|go|rb|java|cs|php|rs|kt)$",
     "database-standards": r"/(db|database|migrations?|prisma|repositories|schema)/|\.(sql|prisma)$",
     "security-review": r"/(api|auth|security|permissions|iam|middleware|uploads|sessions|tenants?)/|/.*lock\b",

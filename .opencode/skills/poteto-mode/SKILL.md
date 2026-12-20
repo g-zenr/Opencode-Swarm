@@ -1,9 +1,13 @@
 ---
 name: poteto-mode
-description: Use for a Poteto-style investigation, bug fix or feature when a small, proven change matters. This project implements a local interpretation of pstack.
+description: Use for a Poteto-style investigation, bug fix or feature when a small, proven change matters. Applies Lauren Tan's pstack principles from the pstack-principles skill.
 ---
 
 # Work from evidence
+
+Load `pstack-principles` and read the principle files that apply. Name each
+principle that changed a decision. Use `pstack-arena` for a contested design and
+`pstack-interrogate` for an adversarial review of the finished change.
 
 1. Restate the observable goal and the narrowest useful change. Read a real caller,
    its inputs and the existing check before deciding where the fix belongs.

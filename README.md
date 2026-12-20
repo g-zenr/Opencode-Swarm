@@ -266,7 +266,7 @@ Use `/swarm check` for a read-only review of working changes against HEAD.
 Use `/swarm audit` with a specific question to examine existing code even
 when the working tree is clean. Use `/swarm build` to implement a change and
 collect evidence. The [routing guide](.opencode/skills/opencode-swarm/references/standards.md)
-maps tasks to checks. The 12 specialist skills are short instructions that
+maps tasks to checks. The 13 specialist skills are short instructions that
 the coordinator selects as needed. They require no additional model sessions
 of their own.
 
@@ -274,6 +274,7 @@ of their own.
 | --- | --- |
 | Every build | [Poteto mode](.opencode/skills/poteto-mode/SKILL.md), [anti-AI-slop](.opencode/skills/anti-ai-slop/SKILL.md), [coding standards](.opencode/skills/coding-standards/SKILL.md), [test engineering](.opencode/skills/test-engineering/SKILL.md), [independent QA](.opencode/skills/independent-qa/SKILL.md) |
 | User interfaces | [Frontend standards](.opencode/skills/frontend-standards/SKILL.md) |
+| Visual design, consistency and DESIGN.md | [UI design system](.opencode/skills/ui-design-system/SKILL.md) |
 | Services and data | [Backend standards](.opencode/skills/backend-standards/SKILL.md), [database standards](.opencode/skills/database-standards/SKILL.md), [security review](.opencode/skills/security-review/SKILL.md) |
 | Design and improvement | [Architecture](.opencode/skills/architecture-review/SKILL.md), [performance](.opencode/skills/performance-review/SKILL.md), [reflection](.opencode/skills/reflection/SKILL.md) |
 
@@ -317,7 +318,7 @@ before copying. An existing skill named `poteto-mode` may be shadowed by
 the local version. Preserve your existing installation and reconcile any conflicts.
 Add `/swarm-runs/` to the destination's `.gitignore`.
 
-- [skills/](.opencode/skills/) including all 13 skill directories, scripts and references
+- [skills/](.opencode/skills/) including all 18 skill directories, scripts and references
 - [commands/swarm.md](.opencode/commands/swarm.md)
 - All five [agent files](.opencode/agents/), including the supervised writer and auditor
 
@@ -403,7 +404,12 @@ Further influences include [the Google review guide](https://google.github.io/en
 and [OpenAI on encoding engineering constraints](https://openai.com/index/harness-engineering/).
 The v3 focus on executable constraints and runtime evidence draws on
 [Lauren Tan's AI Engineer talk](https://ai.engineer/code/2026/talks/lauren-tan).
-The local Poteto skill is an independent interpretation. It does not install upstream pstack.
+The [pstack principles](.opencode/skills/pstack-principles/SKILL.md), `pstack-swarm`,
+`pstack-arena` and `pstack-interrogate` are an unofficial OpenCode port of Lauren Tan's
+[pstack](https://github.com/cursor/plugins/tree/main/pstack), MIT licensed. See
+[third-party notices](THIRD_PARTY_NOTICES.md). To pull upstream changes, check out
+cursor/plugins and run `python tools/port_pstack.py --source PATH/pstack --sha COMMIT`,
+then compare the three adapted workflow skills by hand.
 
 Change the role prompts under `.opencode/agents`, routing in `SKILL.md` or
 batch selection in `scripts/waves.py`. Add a failure case to

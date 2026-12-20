@@ -14,12 +14,17 @@ gap. Do not silently substitute an unrelated plugin with a similar name.
 | test-engineering | Core | Behavior map, red/green and regression evidence |
 | independent-qa | Core, before closure | Fresh review plus an independently executed case |
 | frontend-standards | UI, styles, layout, forms, accessible controls | Real browser path, keyboard, narrow and wide viewports |
+| ui-design-system | UI, styles, layout, DESIGN.md | Intake case, DESIGN.md kept current, every value traced to a token, rubric result |
 | backend-standards | APIs, jobs, domain services, integrations | Contract, failure response, retries and persisted result |
 | database-standards | Queries, schemas, indexes, migrations | Disposable engine test, constraints and recovery |
 | security-review | Trust boundaries, backend, persistence, identity or private data | Denied and permitted cases, unchanged state on rejection |
 | architecture-review | Cross-module changes, public contracts, dependency shifts | Caller impact, ownership and alternatives |
 | performance-review | Performance work or a speed claim | Comparable samples and unchanged behavior |
 | reflection | Repeated defects or failed repair | Reproduction and a tested prevention mechanism |
+
+`poteto-mode` routes to the ported `pstack-principles`. Use `pstack-swarm` for
+ad-hoc fan-out, `pstack-arena` for competing designs and `pstack-interrogate` for
+adversarial review. Their findings feed this gate and do not replace it.
 
 These are work instructions, not twelve extra workers. Give each assigned agent
 the relevant rule, ID, source path and required evidence in its brief. Read-only

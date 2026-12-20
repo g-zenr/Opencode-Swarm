@@ -11,7 +11,8 @@ SKILLS = ROOT / ".opencode/skills"
 GATE = SKILLS / "opencode-swarm/scripts/quality.py"
 TOPICS = {"poteto-mode", "anti-ai-slop", "coding-standards", "frontend-standards",
           "backend-standards", "database-standards", "security-review", "test-engineering",
-          "architecture-review", "performance-review", "independent-qa", "reflection"}
+          "architecture-review", "performance-review", "independent-qa", "reflection",
+          "ui-design-system"}
 
 
 class QualityTests(unittest.TestCase):
