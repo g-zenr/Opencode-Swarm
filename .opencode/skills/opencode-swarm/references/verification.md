@@ -80,7 +80,7 @@ named `viewports` containing width and height, and an ordered list of `steps`.
 Every step has a unique lowercase slug `name` and nonempty `text` mapping CSS
 selectors to expected visible text. Add at most one action per step using
 `click` or `keyboard` with the accessible button name, or `reload: true`.
-Optional `visual` maps selectors to expected computed CSS properties in all
+Optional `accessibility` enables checks for title, language, landmarks, focus, button names and size. Optional `visual` maps selectors to expected computed CSS properties in all
 scenes. Keep capture deterministic. The driver only serves listed static assets
 from the fixture using a synthetic origin. Test real client/server wiring,
 authorization and persistence separately against a disposable system.

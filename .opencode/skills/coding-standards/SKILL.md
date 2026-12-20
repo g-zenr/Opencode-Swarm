@@ -10,8 +10,8 @@ examples. Prefer the narrowest applicable project rule. Report a real conflict
 with behavior or safety instead of silently weakening either.
 
 - Use domain nouns for data, verbs for actions, predicates for booleans and
-  units for ambiguous quantities. Represent money with the project's exact
-  money type. State timezone and rounding policy where conversions occur.
+  units for ambiguous quantities. Preserve the precision of measured values.
+  State units, rounding and time zones where conversions occur.
 - Validate external input once at a trusted boundary. Model mutually exclusive
   states explicitly. Keep transitions visible and dependencies easy to trace.
 - Keep failure semantics consistent. Catch errors only to handle, translate or

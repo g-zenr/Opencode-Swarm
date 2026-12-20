@@ -10,8 +10,11 @@ import shutil
 import subprocess
 import sys
 import time
+import threading
+import tempfile
 
-from gate import require, load_checks
+from gate import load_checks
+from evidence import digest, require
 from waves import wave
 
 GATE = Path(__file__).resolve().with_name("gate.py")
@@ -77,56 +80,123 @@ def cli_prefix():
     return [path]
 
 
+def failure(detail):
+    detail = detail.lower()
+    if re.search(r"credit_balance_exhausted|insufficient_quota|billing|unauthori[sz]ed|invalid.api.key", detail):
+        return "BILLING_OR_AUTH"
+    if re.search(r"quota|rate.limit|too many requests|\b429\b", detail):
+        return "QUOTA"
+    if re.search(r"connection reset|temporarily unavailable|\b503\b", detail):
+        return "TRANSIENT"
+    return "WORKER_ERROR"
+
+
 def interpret(result):
-    output = result.stdout.decode("utf-8", "replace")
-    errors, texts, usage = [], [], []
-    finished = 0
-    for line in output.splitlines():
+    """OpenCode 2.6 NDJSON. A text fragment is never a completion signal."""
+    session = active = reason = None
+    texts, usage = [], []
+    incomplete = False
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
         try:
             event = json.loads(line)
         except ValueError:
+            incomplete = True
             continue
         if not isinstance(event, dict):
+            incomplete = True
             continue
-        if event.get("type") == "step_finish":
-            finished += 1
-        part = event.get("part") or event
-        if event.get("type") == "error":
-            errors.append(line)
+        kind, part = event.get("type"), event.get("part")
+        if kind in ("retry", "error"):
+            return failure(line), None, ""
+        if kind not in ("step_start", "text", "step_finish"):
+            continue
         if not isinstance(part, dict):
+            incomplete = True
             continue
-        if event.get("type") == "text" and isinstance(part.get("text"), str):
-            texts.append(part["text"].strip())
-        tokens = part.get("tokens")
-        if (event.get("type") == "step_finish" and isinstance(tokens, dict)
-                and all(type(tokens.get(k)) is int and tokens[k] >= 0 for k in ("input", "output"))):
-            usage.append(tokens["input"] + tokens["output"])
-    message = "\n".join(texts)
-    if result.returncode or errors or not message:
-        detail = (result.stderr.decode("utf-8", "replace") + "".join(errors) + output).lower()
-        if re.search(r"credit_balance_exhausted|insufficient_quota|billing|unauthori[sz]ed|invalid.api.key", detail):
-            status = "BILLING_OR_AUTH"
-        elif re.search(r"quota|rate.limit|too many requests|\b429\b", detail):
-            status = "QUOTA"
-        elif re.search(r"connection reset|temporarily unavailable|\b503\b", detail):
-            status = "TRANSIENT"
+        session = session or event.get("sessionID")
+        message = part.get("messageID")
+        if not session or event.get("sessionID") != session or not message:
+            incomplete = True
+        if kind == "step_start":
+            if active or reason == "stop":
+                incomplete = True
+            active, texts, reason = message, [], None
+        elif message != active or not active:
+            incomplete = True
+        elif kind == "text":
+            if isinstance(part.get("text"), str):
+                texts.append(part["text"])
         else:
-            status = "WORKER_ERROR"
-    else:
-        status = "OK" if message.splitlines()[-1].strip() == "PASS" else "CHANGES"
-    return status, sum(usage) if usage and len(usage) == finished else None, message
+            reason, active = part.get("reason"), None
+            tokens = part.get("tokens")
+            if (isinstance(tokens, dict)
+                    and all(type(tokens.get(k)) is int and tokens[k] >= 0 for k in ("input", "output"))):
+                usage.append(tokens["input"] + tokens["output"])
+            else:
+                usage.append(None)
+    message = "\n".join(texts).strip()
+    if result.returncode or incomplete or active or reason != "stop" or not message:
+        return failure((result.stderr + (result.stdout if not session else b"")).decode("utf-8", "replace")), None, ""
+    status = "OK" if message.splitlines()[-1].strip() == "PASS" else "CHANGES"
+    return status, sum(usage) if None not in usage else None, message
 
 
 def worker(task, directory, config, prefix):
     agent = "swarm-writer" if task["writes"] else "swarm-auditor"
     command = [*prefix, "run", "--standalone", "--format", "json", "--agent", agent,
                "--model", config["model"], json.dumps(task, ensure_ascii=False)]
-    try:
-        result = subprocess.run(command, cwd=directory, stdin=subprocess.DEVNULL, capture_output=True,
-                                timeout=config["timeout"])
-        return interpret(result)
-    except subprocess.TimeoutExpired:
-        return "TIMEOUT", None, ""
+    with tempfile.TemporaryFile() as err, subprocess.Popen(
+            command, cwd=directory, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err) as proc:
+        expired = threading.Event()
+
+        def cancel():
+            expired.set()
+            proc.kill()
+
+        timer = threading.Timer(config["timeout"], cancel)
+        output = bytearray()
+        timer.start()
+        try:
+            for line in proc.stdout:
+                output.extend(line)
+                if len(output) > 8_000_000:
+                    proc.kill()
+                    return "WORKER_ERROR", None, ""
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict) and event.get("type") in ("error", "retry"):
+                    # Stop before the CLI performs its own unbudgeted retry.
+                    proc.kill()
+                    break
+            proc.wait()
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+        if expired.is_set():
+            return "TIMEOUT", None, ""
+        err.seek(0)
+        return interpret(subprocess.CompletedProcess(command, proc.returncode, bytes(output), err.read(65536)))
+
+
+def fingerprint(data):
+    return digest(json.dumps(data, sort_keys=True, separators=(",", ":")).encode())
+
+
+def retained_reads(folder, state):
+    ready = []
+    for task in state["plan"]:
+        cached = state["reads"].get(task["id"])
+        if cached is None:
+            continue
+        path = folder / cached["file"]
+        require(not task["writes"] and path.parent == folder and not path.is_symlink()
+                and cached["key"] == fingerprint([state["head"], task, state["settings"]["model"]])
+                and cached["digest"] == digest(path.read_bytes()), "reader inputs or report changed")
+        ready.append(task["id"])
+    return ready
 
 
 def patch_for(directory, task, base):
@@ -165,6 +235,9 @@ def integrate(folder, state, outputs):
             "commit", "-qm", "Local candidate wave " + str(state["calls"]))
         require(git(directory, "write-tree").decode().strip() == report["snapshot"]["index"]
                 and not changed(directory, head(directory)), "candidate changed after checks")
+    state["gates"].append({"file": f"gate-{state['calls']}.log",
+                           "digest": digest(result.stdout + result.stderr),
+                           "tree": report["snapshot"]["index"]})
     state["head"] = head(directory)
     state["candidate"] = str(directory.resolve())
     return True
@@ -182,7 +255,13 @@ def supervise(folder, state):
             return save(folder, state, "BUDGET")
         if settings["max_tokens"] and state["unknown_usage"]:
             return save(folder, state, "UNKNOWN_USAGE")
-        batch = wave(tasks, state["done"], settings["jobs"], settings["writers"])[:left]
+        cached = retained_reads(folder, state)
+        # Cached readers are still pending until integration. Never expose them to dependents.
+        batch = wave(tasks, state["done"], settings["jobs"], settings["writers"])
+        batch = [t for t in batch if t["id"] not in cached]
+        if len(batch) > left:
+            return save(folder, state, "BUDGET")
+        require(batch, "invalid pending wave")
         if any(state["attempts"].get(task["id"], 0) >= 3 for task in batch):
             return save(folder, state, "ATTEMPT_LIMIT")
         paths = []
@@ -204,13 +283,18 @@ def supervise(folder, state):
         for task, directory, (status, tokens, message) in zip(batch, paths, results):
             state["unknown_usage"] += int(tokens is None)
             state["tokens"] += tokens or 0
-            (folder / (directory.name + ".txt")).write_text(message, encoding="utf-8")
+            report = folder / (directory.name + ".txt")
+            report.write_text(message, encoding="utf-8")
             if status == "OK":
                 diff = patch_for(directory, task, state["head"])
                 if diff is None:
                     status = "SCOPE_VIOLATION"
                 else:
                     outputs.append(diff)
+                    if not task["writes"]:
+                        state["reads"][task["id"]] = {
+                            "key": fingerprint([state["head"], task, settings["model"]]),
+                            "file": report.name, "digest": digest(report.read_bytes())}
             if status != "OK":
                 problems.add(status)
             state["history"].append(dict(task=task["id"], workspace=directory.name,
@@ -224,9 +308,10 @@ def supervise(folder, state):
                 time.sleep(2)
                 continue
             return state
+        state["reads"].clear()
         if not integrate(folder, state, outputs):
             return save(folder, state, "CHECK_FAILED")
-        state["done"].extend(t["id"] for t in batch)
+        state["done"].extend(cached + [t["id"] for t in batch])
         save(folder, state, "CHECKPOINT")
     return save(folder, state, "CANDIDATE")
 
@@ -240,7 +325,7 @@ def arguments(args=None):
         if mode == "start":
             command.add_argument("plan", type=Path)
             command.add_argument("--model", required=True)
-            command.add_argument("--jobs", type=int, default=4)
+            command.add_argument("--jobs", type=int, default=1)
             command.add_argument("--writers", type=int, default=1)
             command.add_argument("--max-calls", type=int, default=10)
             command.add_argument("--max-tokens", type=int, default=0)
@@ -279,10 +364,13 @@ def dispatch(args):
             settings = {key: getattr(args, key) for key in ("model", "jobs", "writers", "max_calls",
                                                            "max_tokens", "timeout")}
             state = dict(base=head("."), head=head("."), settings=settings, plan=tasks, attempts={},
-                         history=[], calls=0, tokens=0, unknown_usage=0, done=[], active=[], started=time.time())
+                         history=[], gates=[], reads={}, inputs=fingerprint([tasks, settings]),
+                         calls=0, tokens=0, unknown_usage=0, done=[], active=[], started=time.time())
             save(folder, state, "READY")
         else:
             state = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+            require(state.get("inputs") == fingerprint([state["plan"], state["settings"]]),
+                    "run inputs changed or pre-v5 checkpoint")
             require(head(".") == state["base"], "starting commit changed")
             if state.get("candidate"):
                 directory = Path(state["candidate"])
@@ -291,6 +379,7 @@ def dispatch(args):
                         "candidate missing or changed since the last checkpoint")
             if state["status"] == "CANDIDATE":
                 return state
+            state["recoveries"] = state.get("recoveries", 0) + 1
             require(state["status"] != "RUNNING" or args.retry_interrupted,
                     "inspect interrupted workers before using --retry-interrupted")
             if state["status"] == "RUNNING":

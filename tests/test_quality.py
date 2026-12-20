@@ -189,3 +189,57 @@ class QualityTests(unittest.TestCase):
             self.assertIn(topic, router)
             self.assertIn("## Evidence", body)
         self.assertTrue(set(self.scan()["skills"]) <= TOPICS)
+
+    def test_handler_layout_and_literal_controls(self):
+        self.write("web/page.tsx", "const action = <button onClick={\n () => { /* blank */\n }} />")
+        self.assertEqual(self.scan(code=1)["findings"][0]["line"], 1)
+        self.write("web/page.tsx", """// onClick={() => {}}
+const message = 'onClick={() => {}}'
+/* onClick={() => {}} */
+const action = <button onClick={() => { submit() }} />""")
+        self.assertEqual(self.scan()["findings"], [])
+
+    def test_repeated_name_segment_without_literal_list(self):
+        self.write("src/module.ts", "function publishDraftDraft() {}\nfunction publishDraft() {}\n")
+        self.assertEqual([v["line"] for v in self.scan()["findings"]], [1])
+
+    def test_instruction_quality(self):
+        self.write(".opencode/skills/host/SKILL.md", """---
+name: host
+description: Inspect local changes
+---
+Replace `FictionalStoreManager` with `chargeInvoice`.
+[missing](references/gone.md)
+""")
+        findings = self.scan(code=1)["findings"]
+        self.assertTrue({"missing-evidence", "broken-reference", "sample-identifier"} <=
+                        {f["rule"] for f in findings})
+        self.write(".opencode/skills/host/SKILL.md", """---
+name: host
+description: Inspect local changes
+---
+Use `--require` and read [the guide](guide.md).
+## Evidence
+Give the tested input and observed output.
+""")
+        self.write(".opencode/skills/host/guide.md", "# Local project\n")
+        self.assertEqual(self.scan()["findings"], [])
+
+    def test_packaged_instructions_are_portable(self):
+        sys.path.insert(0, str(GATE.parent))
+        from instructions import inspect_instructions
+        prompts = list(SKILLS.glob("*/SKILL.md")) + list((SKILLS.parent / "agents").glob("*.md"))
+        self.assertGreaterEqual(len(prompts), 18)
+        for path in prompts:
+            with self.subTest(prompt=path.name):
+                self.assertEqual(list(inspect_instructions(path, path.read_text(encoding="utf-8"))), [])
+
+    def test_handler_emptied_by_deletion(self):
+        path = self.write("web/page.tsx", "const x = <button onClick={() => {\n  send()\n}} />\n")
+        self.commit()
+        path.write_text(path.read_text().replace("  send()\n",""))
+        self.assertEqual(self.scan(code=1)["findings"][0]["rule"], "empty-handler")
+
+    def test_links_in_shared_guides(self):
+        self.write(".opencode/skills/host/references/guide.md","[broken](gone.md)")
+        self.assertEqual(self.scan(code=1)["findings"][0]["rule"],"broken-reference")

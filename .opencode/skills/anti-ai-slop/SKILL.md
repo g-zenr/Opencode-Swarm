@@ -9,10 +9,8 @@ Inspect the diff against the requirement. For each addition ask what behavior
 or constraint would be lost if it disappeared. Keep required compatibility,
 security checks, attribution and useful domain documentation.
 
-- Name code after the business decision. Replace `EnhancedPayrollManager` with
-  a domain operation such as `calculateOvertime` when that is its only job.
-  Avoid filler words, generation numbers and suffixes like FinalFinal.
-  Respect public API compatibility and real versioned contracts.
+- Name functions for what they do. Use the project's vocabulary and conventions.
+  Remove filler and redundant suffixes. Preserve public APIs and versioned contracts.
 - Collapse forwarding wrappers, duplicated transformations, one-use configuration,
   and abstractions that exist only for imagined requirements. Keep seams that
   isolate real boundaries, side effects or test dependencies.

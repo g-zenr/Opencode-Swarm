@@ -1,12 +1,25 @@
-# OpenCode Swarm v4
+# OpenCode Swarm v5.0
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and asks a fresh reviewer to challenge the result.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
 
+## What changed in 5.0
+
+- Release decisions match changed files to passing cases from the current run.
+  The browser records requested assets and visible action outcomes. Strict
+  measurement reports are tied to a reviewed tool and the measured revision.
+- On quota failure, the supervisor retains successful read-only results and
+  waits for enough budget to verify the entire remaining wave.
+- The benchmark checks saved receipts, final Git trees, test counts and
+  interruptions before comparing repeated runs.
+
+See [the release notes](docs/v5.0.md) for the migration from v4, the
+[completed audit](docs/v4.1-plan.md) and the limits of each check.
+
 ## Start with the evidence
 
-V4 runs the project’s declared checks and records the revision, exit codes,
+V5 runs the project’s declared checks and records the revision, exit codes,
 test counts and artifact hashes. The optional supervisor uses detached Git
 worktrees to run a bounded queue. A passing wave leaves a **local candidate**
 for independent review. Nothing is deployed or merged.
@@ -45,14 +58,14 @@ To assess setup and simulate scheduling **without calling a model**, run
 $s = ".opencode/skills/opencode-swarm/scripts"
 python "$s/operations.py" assess
 python "$s/operations.py" benchmark
+python tests/benchmark_swarm.py
 ```
 
 If your Windows Python launcher is `py`, use `py -3` in place of `python`.
 On macOS or Linux use `cd Opencode-Swarm` and `python3`.
 
 In a **Build** session, open `/models` and choose the provider and model you
-intend to use. For a low-cost first run, try DeepSeek V4.1 Flash 1214 under
-**OpenCode Go** if available. Check the provider label and turn off paid
+intend to use. Check the provider label and turn off paid
 overages in your account if you want a fixed budget. Then enter
 
 ```text
@@ -251,7 +264,7 @@ you verified under the intended provider. Use the native executable.
 
 ```powershell
 $s = ".opencode/skills/opencode-swarm/scripts"
-python "$s/supervisor.py" start pilot examples/pilot.json --model PROVIDER/MODEL --jobs 2 --max-calls 3
+python "$s/supervisor.py" start pilot examples/pilot.json --model PROVIDER/MODEL --jobs 1 --max-calls 3
 python "$s/supervisor.py" status pilot
 ```
 
@@ -274,7 +287,7 @@ worktrees share the host. They do not isolate secrets or untrusted programs.
   the [wave planner](.opencode/skills/opencode-swarm/references/queue.md).
   It accepts up to 50 queued tasks and suggests at most six active children
   and two non-overlapping writers. These are project defaults and bounds.
-  The supervisor defaults to four active jobs and one writer.
+  The supervisor defaults to one job. Keep that setting until the pilot succeeds on your provider.
 - Interactive file ownership is cooperative. The planner checks declared paths, not OS
   locks, symlink aliases or cross-process edits. The workflow has no background
   daemon. Resume explicitly after quota resets or interruptions.

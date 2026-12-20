@@ -105,6 +105,21 @@ export function verify(spec, adapter, regressions = [], seed = 2026) {
     regressions: regressions.length }
 }
 
+export function checkRegressions(spec, cases) {
+  const required = spec.requiredRegressions ?? {}
+  requireThat(typeof required === "object" && !Array.isArray(required), "invalid regression policy")
+  for (const [name, events] of Object.entries(required)) {
+    requireThat(Object.hasOwn(cases, name), "missing regression " + name)
+    requireThat(same(cases[name].events, events), "regression sequence mismatch for " + name)
+  }
+  const seen = new Set()
+  for (const value of Object.values(cases)) {
+    const key = JSON.stringify(value.events)
+    requireThat(!seen.has(key), "duplicate regression sequence")
+    seen.add(key)
+  }
+}
+
 function read(path) {
   return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""))
 }
@@ -118,9 +133,13 @@ async function main() {
   const seed = Number(values.seed)
   requireThat(Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff, "expected uint32 seed")
   const cases = readdirSync(folder).filter(name => name.endsWith(".json")).sort()
+  const spec = read(contract)
+  const examples = Object.fromEntries(cases.map(name => [name.slice(0, -5), read(join(folder, name))]))
+  checkRegressions(spec, examples)
   const adapter = await import(pathToFileURL(module).href)
   try {
-    const result = verify(read(contract), adapter, cases.map(name => read(join(folder, name))), seed)
+    const result = verify(spec, adapter, Object.values(examples), seed)
+    result.cases = Object.keys(examples)
     console.log(JSON.stringify(result))
   } catch (error) {
     if (error.example) {

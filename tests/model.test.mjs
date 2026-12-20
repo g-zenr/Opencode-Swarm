@@ -71,6 +71,9 @@ test("CLI writes a failure case once and replays the same file after repair", as
   const folder = mkdtempSync(join(tmpdir(), "swarm-case-"))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const sample = resolve("examples/overtime")
+  for (const name of Object.keys(spec.requiredRegressions)) {
+    writeFileSync(join(folder, name + ".json"), readFileSync(join(sample, "regressions", name + ".json")))
+  }
   const good = join(sample, "domain/request.mjs")
   const bad = join(folder, "missed-tenant-check.mjs")
   writeFileSync(bad, `
@@ -88,5 +91,19 @@ test("CLI writes a failure case once and replays the same file after repair", as
   assert.match(command(bad).stderr, /regression failed/)
   const success = command(good)
   assert.equal(success.status, 0, success.stderr)
-  assert.equal(JSON.parse(success.stdout).regressions, 1)
+  assert.equal(JSON.parse(success.stdout).regressions, 3)
+})
+
+test("required regression paths cannot be removed, duplicated or replaced", async () => {
+  const { checkRegressions } = await import("../.opencode/skills/opencode-swarm/scripts/model.mjs")
+  const cases = Object.fromEntries(["retry", "self-approval"].map(name => [name,
+    JSON.parse(readFileSync(new URL(`../examples/overtime/regressions/${name}.json`, import.meta.url)))]))
+  checkRegressions(spec, cases)
+  checkRegressions({}, {})
+  assert.throws(() => checkRegressions(spec, {}), /missing/)
+  for (const key of Object.keys(cases)) {
+    assert.throws(() => checkRegressions(spec, { [key]: cases[key] }), /missing/)
+  }
+  assert.throws(() => checkRegressions(spec, { ...cases, retry: cases["self-approval"] }), /mismatch/)
+  assert.throws(() => checkRegressions(spec, { ...cases, extra: cases.retry }), /duplicate/)
 })

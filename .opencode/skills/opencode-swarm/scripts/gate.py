@@ -1,6 +1,5 @@
 """Execute a trusted project manifest. No commands are accepted from a QA record."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,19 +10,11 @@ import tempfile
 import time
 
 import quality
+from evidence import coverage, digest, measurement, read_metrics, require
 
 MANIFEST = Path("swarm.checks.json")
 ROOT = Path("swarm-runs")
 KINDS = {"unittest", "node", "guards", "model", "browser", "metrics", "command"}
-
-
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
-
-
-def digest(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def load_checks():
@@ -34,7 +25,7 @@ def load_checks():
     require(isinstance(checks, list) and 1 <= len(checks) <= 50, "expected 1..50 checks")
     seen = set()
     for item in checks:
-        require(isinstance(item, dict) and set(item) == {"id", "kind", "argv"}, "bad check fields")
+        require(isinstance(item, dict) and {"id", "kind", "argv"} <= set(item) <= {"id", "kind", "argv", "covers", "tool_sha256"}, "bad check fields")
         name, kind, argv = item["id"], item["kind"], item["argv"]
         require(isinstance(name, str) and re.fullmatch("[a-z][a-z0-9-]{0,47}", name)
                 and name not in seen, "check IDs must be unique slugs")
@@ -68,15 +59,20 @@ def parse_result(kind, output, argv, existing):
         require(total > skipped, "all tests skipped")
         expected = sum(map(int, re.findall(r"^OK \(.*?expected failures=(\d+)", output, re.M)))
         require(total > skipped + expected, "no passing tests")
-        return {"count": total - skipped - expected, "skipped": skipped, "expected_failures": expected}
+        cases = []
+        for method, identifier in re.findall(r"^(\w+) \(([^)]+)\) \.\.\. ok$", output, re.M):
+            cases.append(identifier if identifier.endswith("." + method) else identifier + "." + method)
+        return {"cases": cases, "count": total - skipped - expected, "skipped": skipped, "expected_failures": expected}
     if kind == "node":
         require(re.search(r"^# fail 0$", output, re.M), "use Node TAP with zero failures")
-        return {"count": count_result(r"^# pass (\d+)$", output),
+        cases = [name for name in re.findall(r"^ok \d+ - (.+)$", output, re.M)
+                 if not re.search(r"# (SKIP|TODO)", name, re.I)]
+        return {"cases": cases, "count": count_result(r"^# pass (\d+)$", output),
                 "skipped": sum(map(int, re.findall(r"^# (?:skipped|todo) (\d+)$", output, re.M)))}
     if kind == "command":
         return {}
     if kind == "browser":
-        from browser import read_map
+        from browser import ORIGIN, read_map
         line = re.search(r"^Artifacts: (.+)$", output, re.M)
         require(line, "no browser artifact path")
         folder = Path(line[1]).resolve()
@@ -97,7 +93,16 @@ def parse_result(kind, output, argv, existing):
             require(not path.is_symlink() and path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
                     and digest(path.read_bytes()) == checksum,
                     "invalid screenshot")
-        return {"count": len(expected), "report": report.relative_to(Path.cwd()).as_posix(),
+        require(set(data["journeys"]) == set(plan["viewports"]), "missing viewport evidence")
+        journeys = list(data["journeys"].values())
+        served = set.intersection(*(set(j["served"]) for j in journeys))
+        actions = set.intersection(*(set(j["actions"]) for j in journeys))
+        require(served <= set(assets) and ORIGIN + plan["entry"] in served, "unrecognized browser inputs")
+        return {"cases": [step["name"] for step in plan["steps"]],
+                "actions": sorted(actions),
+                "assets": [feature.as_posix()] + [(feature.parent / url[len(ORIGIN):]).as_posix()
+                                                 for url in sorted(served)],
+                "count": len(expected), "report": report.relative_to(Path.cwd()).as_posix(),
                 "sha256": digest(report.read_bytes())}
     data = json.loads(output)
     require(isinstance(data, dict), "expected a JSON object")
@@ -107,12 +112,11 @@ def parse_result(kind, output, argv, existing):
     if kind == "model":
         require(all(type(data[key]) is int and data[key] > 0
                     for key in ["states", "pairs", "traces", "stepsPerTrace"]), "empty model")
-        return {"count": data["pairs"], "sequences": data["traces"], "regressions": data["regressions"]}
-    require(set(data) <= set(quality.METRICS) and data, "unrecognized metric")
-    return {"metrics": data}
+        return {"cases": data["cases"], "count": data["pairs"], "sequences": data["traces"], "regressions": data["regressions"]}
+    raise ValueError("unsupported check")
 
 
-def execute(check, out, timeout):
+def execute(check, out, timeout, scan):
     argv = list(check["argv"])
     if argv[0] == "python":
         argv[0] = sys.executable
@@ -122,6 +126,9 @@ def execute(check, out, timeout):
     start = time.monotonic()
     log = out / (check["id"] + ".log")
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "NO_COLOR": "1"}
+    if check["kind"] == "metrics":
+        artifact, request = measurement(check, out, scan)
+        env.update(SWARM_REPORT=str(artifact.resolve()), SWARM_MEASUREMENT=json.dumps(request))
     with log.open("xb") as stream:
         result = subprocess.run(argv, stdout=stream, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                 timeout=timeout, env=env)
@@ -129,6 +136,12 @@ def execute(check, out, timeout):
     details = dict(id=check["id"], seconds=round(time.monotonic() - start, 3),
                    exit=result.returncode, log_sha256=digest(raw))
     require(result.returncode == 0, f"{check['id']} exited {result.returncode}. Inspect {log}")
+    if check["kind"] == "metrics":
+        result = json.loads(raw)
+        require(isinstance(result, dict) and set(result) == {"sha256"}, "missing measurement digest")
+        details.update(metrics=read_metrics(artifact, result["sha256"], request),
+                       report=artifact.as_posix(), sha256=result["sha256"], tool_sha256=request["tool_sha256"])
+        return details
     details.update(parse_result(check["kind"], raw.decode("utf-8", "replace").replace("\r\n", "\n"),
                                 argv, existing))
     return details
@@ -161,13 +174,18 @@ def run(args):
             require(not errors, ", ".join(errors))
         for check in checks:
             report["running"] = check["id"]
-            result = execute(check, folder, args.timeout)
+            result = execute(check, folder, args.timeout, scan)
             measured = result.get("metrics", {})
             require(not measured.keys() & report["metrics"].keys(), "duplicate metric source")
             report["metrics"].update(measured)
             report["checks"].append(result)
             require(start == snapshot(args.base, args.require)[0], "source, index or policy changed during checks")
         report.pop("running", None)
+        report["acceptance"] = coverage(checks, report["checks"], scan, args.mode == "release")
+        for item in report["checks"]:
+            if "report" in item:
+                require(digest(Path(item["report"]).read_bytes()) == item["sha256"], "report changed")
+            require(digest((folder / (item["id"] + ".log")).read_bytes()) == item["log_sha256"], "log changed")
         for key, minimum in quality.METRICS.items():
             value = report["metrics"].get(key)
             if value is None and not args.strict:
@@ -203,6 +221,9 @@ def main():
         require((args.mode == "release") == bool(args.evidence), "only release requires --evidence")
         require(0 < args.timeout <= 3600, "invalid check timeout")
         result = run(args)
+        # Keep the full case list in the receipt, without printing test names to CI logs.
+        for check in result["checks"]:
+            check.pop("cases", None)
         print(json.dumps(result, indent=2))
         return int(result["status"] == "FAIL")
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

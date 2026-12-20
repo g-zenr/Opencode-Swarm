@@ -30,3 +30,21 @@ class FeatureMapTests(unittest.TestCase):
                 file.write_text(json.dumps({**plan, **invalid}), encoding="utf-8")
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     read_map(file)
+
+    def test_acceptance_requires_exercised_asset_and_action(self):
+        from evidence import coverage
+        spec = {"id":"web", "kind":"browser", "covers":[
+            {"paths":["ui/*"], "cases":["submit"], "purpose":"journey"}]}
+        results = {"cases":["submit"], "actions":["submit"], "assets":["ui/page.ts"],
+                   "log_sha256":"log", "sha256":"receipt"}
+        scan = {"files":["ui/page.ts"], "skills":["frontend-standards"]}
+        self.assertEqual(coverage([spec], [results], scan, True)["ui/page.ts"][0]["sha256"], "receipt")
+        for field in ("assets","cases","actions"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                coverage([spec],[{**results,field:["other"]}],scan,True)
+
+    def test_reused_browser_directory_cannot_close_review(self):
+        from gate import parse_result, ROOT as reports
+        folder = (reports / "browser-existing").resolve()
+        with self.assertRaisesRegex(ValueError, "new browser artifacts"):
+            parse_result("browser", "Artifacts: " + str(folder), [], {folder})

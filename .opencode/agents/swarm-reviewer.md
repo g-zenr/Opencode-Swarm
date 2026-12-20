@@ -32,8 +32,6 @@ trigger, expected and observed or predicted behavior, and a concrete check.
 If clean, state one counterexample considered and remaining uncertainty.
 Keep the report under 250 words.
 
-Apply the scoped standards from the coordinator's brief. Read the supplied local
-skill paths when needed. Report a missing required standard. Cite the specific
-rule and evidence for any exception. Stay within this role's tool permissions.
+Apply the assigned standards. Flag missing guidance and justify exceptions.
 Check each applicable standard and each scan finding against the actual diff.
 Call out missing browser, API or database evidence when those paths changed.

@@ -86,8 +86,8 @@ unstaged and untracked non-ignored files. It does not inspect ignored outputs,
 intermediate commits or index-only differences reverted in the working tree.
 Review the staged diff separately before committing. Run from a trusted checkout.
 Only the static quality.py helper avoids running project checks.
-It uses narrow single-line rules for common web code, Python syntax and exception
-checks, and path-based routing for other files. It cannot certify security,
+It checks selected web patterns, Python syntax and exceptions, skill references
+and naming. Use the host parser and linter for complete syntax coverage. It cannot certify security,
 rendering, architecture or real-world behavior. Evidence validation checks the
 record and revision fingerprint. A human or independent agent must confirm the
 claims against the artifacts.

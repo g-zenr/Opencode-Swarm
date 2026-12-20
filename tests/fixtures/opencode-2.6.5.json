@@ -1,0 +1,17 @@
+{
+  "success": [
+    {"type": "step_start", "sessionID": "session", "part": {"type": "step-start", "messageID": "message"}},
+    {"type": "text", "sessionID": "session", "part": {"text": "Fixture response.\nPASS", "type": "text", "messageID": "message"}},
+    {"type": "step_finish", "sessionID": "session", "part": {"tokens": {"input": 20, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}}, "reason": "stop", "type": "step-finish", "messageID": "message"}}
+  ],
+  "quota": [
+    {"type": "step_start", "sessionID": "session", "part": {"type": "step-start", "messageID": "message"}},
+    {"type": "retry", "sessionID": "session", "error": {"type": "provider.rate-limit", "status": 429}}
+  ],
+  "interrupt": [
+    {"type": "step_start", "sessionID": "session", "part": {"type": "step-start", "messageID": "message"}},
+    {"type": "text", "sessionID": "session", "part": {"text": "Fixture response.\nPASS", "type": "text", "messageID": "message"}},
+    {"type": "retry", "sessionID": "session", "error": {"type": "provider.invalid-output", "status": 200}},
+    {"type": "step_start", "sessionID": "session", "part": {"type": "step-start", "messageID": "message"}}
+  ]
+}

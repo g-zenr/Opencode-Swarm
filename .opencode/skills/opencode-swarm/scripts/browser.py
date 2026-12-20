@@ -54,7 +54,7 @@ def read_map(file):
 
 def exercise(page, plan, assets, label, out, baseline):
     from playwright.sync_api import expect
-    errors = []
+    errors, served, observed = [], set(), []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
 
@@ -63,6 +63,7 @@ def exercise(page, plan, assets, label, out, baseline):
             errors.append("unexpected resource request")
             route.abort()
             return
+        served.add(route.request.url)
         mime, data = assets[route.request.url]
         route.fulfill(content_type=mime, body=data,
                       headers={"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'"})
@@ -73,6 +74,7 @@ def exercise(page, plan, assets, label, out, baseline):
     receipts = {}
     for step in plan["steps"]:
         name = step["name"]
+        before = {selector: page.locator(selector).all_text_contents() for selector in step["text"]}
         if "keyboard" in step:
             button = page.get_by_role("button", name=step["keyboard"], exact=True)
             for _ in range(30):
@@ -94,6 +96,9 @@ def exercise(page, plan, assets, label, out, baseline):
             field = page.locator(selector)
             expect(field).to_be_visible()
             expect(field).to_have_text(expected)
+        changed = any(page.locator(selector).all_text_contents() != old for selector, old in before.items())
+        if changed and ("click" in step or "keyboard" in step):
+            observed.append(name)
         for selector, properties in plan.get("visual", {}).items():
             element = page.locator(selector)
             expect(element).to_be_visible()
@@ -121,7 +126,7 @@ def exercise(page, plan, assets, label, out, baseline):
         if baseline:
             require((baseline / file).read_bytes() == png, f"visual change at {file}")
         receipts[file] = hashlib.sha256(png).hexdigest()
-    return receipts
+    return receipts, {"served": sorted(served), "actions": observed}
 
 
 def main():
@@ -139,15 +144,16 @@ def main():
     print(f"Artifacts: {out}", flush=True)
     with sync_playwright() as engine:
         browser = engine.chromium.launch(executable_path=args.browser)
-        receipts = {}
+        receipts, journeys = {}, {}
         for label, (width, height) in plan["viewports"].items():
             context = browser.new_context(viewport={"width": width, "height": height},
                                           service_workers="block", reduced_motion="reduce")
             try:
-                receipts.update(exercise(context.new_page(), plan, assets, label, out, args.baseline))
+                images, journeys[label] = exercise(context.new_page(), plan, assets, label, out, args.baseline)
+                receipts.update(images)
             finally:
                 context.close()
-        result = {"engine": browser.version, "screenshots": receipts,
+        result = {"journeys": journeys, "engine": browser.version, "screenshots": receipts,
                   "accessibility": plan.get("accessibility", False),
                   "baselineCompared": bool(args.baseline),
                   "inputs": {url: hashlib.sha256(data).hexdigest() for url, (_, data) in assets.items()},

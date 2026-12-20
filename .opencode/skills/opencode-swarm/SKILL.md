@@ -29,7 +29,7 @@ If a mode needs a goal or run path and it is missing, show a usage example.
   HEAD, inspect each warning and report coverage gaps. No repairs, saved state,
   model changes or delegation are required. Never present SCANNED as build PASS.
   If a policy exists, report the changed-file boundary results.
-- **demo** — Follow [the inventory exercise](references/demo.md) exactly. Its
+- **demo** — Follow [the isolated exercise](references/demo.md) exactly. Its
   two isolated modules use independent writers.
 - **plan GOAL** — Inspect and return a task graph, risks, test commands and
   estimated waves. No edits, checks with side effects or saved plans.
@@ -118,3 +118,9 @@ next safe action. Do not retry billing failures. For transient transport failure
 check for partial output and an existing active child before retrying once.
 Keep independent tasks moving when safe. Never equate a queued task with a
 verified result.
+
+## Evidence
+
+Distinguish measured outcomes from manual judgments. Report the relevant cases,
+receipt and any gaps. Keep examples and application-specific fixtures separate
+from reusable instructions.

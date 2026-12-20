@@ -26,8 +26,12 @@ if goal=='extra':
     Path('outside.txt').write_text('unauthorized')
 if task['writes']:
     Path(task['writes'][0]).write_text('bad' if goal=='bad' else 'ok')
-print(json.dumps({'type':'step_finish','part':{'tokens':{'input':10,'output':5}}}))
-print(json.dumps({'type':'text','part':{'text':'CHANGES' if goal=='reject' else 'PASS'}}))
+def event(kind, **fields):
+    print(json.dumps(dict(type=kind,sessionID='sample',part=dict(messageID='test',**fields))))
+event('step_start')
+event('text',text='CHANGES' if goal=='reject' else 'PASS')
+if goal!='interrupt':
+    event('step_finish',reason='stop',tokens=None if goal=='unknown' else {'input':10,'output':5})
 """
 
 
@@ -80,7 +84,7 @@ class Check(unittest.TestCase):
 
     def test_two_writers_dependent_review_and_resume(self):
         result = self.start([task("one"), task("two"), task("audit", after=["one","two"], writes=False)],
-                            "--writers", "2")
+                            "--jobs", "2", "--writers", "2")
         self.assertEqual(result["status"], "CANDIDATE")
         self.assertEqual(result["tokens"], 45)
         self.assertEqual(self.git("show", result["head"] + ":one.txt"), "ok")
@@ -165,9 +169,7 @@ class Check(unittest.TestCase):
             self.assertEqual(self.run_cli("recover", "pilot")["status"], "ATTEMPT_LIMIT")
 
     def test_partial_usage_stops_next_wave(self):
-        with self.worker.open("a") as script:
-            script.write("print(json.dumps({'type':'step_finish','part':{}}))\n")
-        state = self.start([task("one"), task("two", after=["one"])], "--max-tokens", "20")
+        state = self.start([task("one","unknown"), task("two", after=["one"])], "--max-tokens", "20")
         self.assertEqual(state["status"], "UNKNOWN_USAGE")
         self.assertEqual(state["calls"], 1)
         self.assertEqual(state["unknown_usage"], 1)
@@ -189,3 +191,93 @@ class Check(unittest.TestCase):
         (Path(state["candidate"]) / "one.txt").write_text("new work")
         with self.assertRaisesRegex(ValueError, "candidate missing or changed"):
             self.run_cli("recover", "pilot")
+
+    def test_incomplete_output_never_approves(self):
+        state = self.start([task("one", "interrupt")])
+        self.assertEqual(state["status"], "WORKER_ERROR")
+        self.assertFalse(state["done"])
+
+    def quota_checkpoint(self):
+        self.worker.write_text(WORKER.replace("if goal in ('quota','billing'):",
+            "if goal=='quota' and 'worker-2-' in Path.cwd().name:"))
+        state = self.start([task("first", writes=False), task("second", "quota", writes=False)],
+                           "--max-calls", "3", "--jobs", "2")
+        self.assertEqual(state["status"], "QUOTA")
+        self.assertFalse(state["done"])
+        return self.repo / "swarm-runs/pilot"
+
+    def test_retry_only_failed_reader(self):
+        self.quota_checkpoint()
+        state = self.run_cli("recover", "pilot")
+        self.assertEqual(state["attempts"], {"first": 1, "second": 2})
+        self.assertEqual(state["status"], "CANDIDATE")
+        self.assertEqual(set(state["done"]), {"first","second"})
+        self.assertEqual(state["calls"], 3)
+
+    def test_retry_rejects_altered_goal_or_model(self):
+        folder = self.quota_checkpoint()
+        saved = (folder / "state.json").read_text()
+        for field in ("model", "goal"):
+            state = json.loads(saved)
+            if field == "model":
+                state["settings"]["model"] = "fixture/different"
+            else:
+                state["plan"][0]["goal"] = "different"
+            (folder / "state.json").write_text(json.dumps(state))
+            with self.assertRaisesRegex(ValueError, "inputs"):
+                self.run_cli("recover", "pilot")
+
+    def test_quota_event_stops_before_cli_backoff(self):
+        self.worker.write_text("""import json,time
+print(json.dumps({'type':'retry','error':{'type':'provider.rate-limit','status':429}}),flush=True)
+time.sleep(3)
+""")
+        started = supervisor.time.monotonic()
+        self.assertEqual(self.start([task("one")])["status"], "QUOTA")
+        self.assertLess(supervisor.time.monotonic() - started, 2.8)
+
+    def test_native_cli_captures(self):
+        events = json.loads((HERE / "tests/fixtures/opencode-2.6.5.json").read_text())
+        for name, verdict in [("success","OK"), ("quota","QUOTA"), ("interrupt","WORKER_ERROR")]:
+            stream = b"\n".join(json.dumps(event).encode() for event in events[name])
+            result = subprocess.CompletedProcess([], 0, stream, b"")
+            self.assertEqual(supervisor.interpret(result)[0], verdict)
+        for event in ("length", "tool-calls", "error"):
+            events["success"][-1]["part"]["reason"] = event
+            stream = b"\n".join(json.dumps(item).encode() for item in events["success"])
+            self.assertEqual(supervisor.interpret(subprocess.CompletedProcess([], 0, stream, b""))[0],
+                             "WORKER_ERROR")
+
+    def test_benchmark_refuses_changed_receipts(self):
+        import operations
+        self.start([task("read", writes=False)])
+        self.run_cli("start", "second", str(self.plan), "--model", "fixture/local", "--jobs", "1")
+        (self.repo / "swarm-runs/pilot/gate-1.log").write_text("{}")
+        with patch.object(operations, "Path", side_effect=lambda p: self.repo / p):
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                operations.compare(["pilot","second"])
+
+    def test_benchmark_summary_needs_repeats_and_same_tree(self):
+        from operations import summarize
+        rows = [dict(jobs=jobs, writers=1, seconds=secs, calls=1, retries=0,
+                     reported_tokens=5, unknown_usage=0, tree="base", checks=["unit"])
+                for secs in [2,3,4] for jobs in [1,3]]
+        self.assertFalse(summarize(rows[:2])["comparable"])
+        result = summarize(rows)
+        self.assertTrue(result["comparable"])
+        self.assertEqual(result["groups"][0]["median_seconds"], 3)
+        self.assertEqual(result["groups"][0]["median_tokens"], 5)
+        rows[0]["unknown_usage"] = 1
+        self.assertIsNone(summarize(rows)["groups"][0]["median_tokens"])
+        rows[0]["tree"] = "different"
+        self.assertFalse(summarize(rows)["comparable"])
+
+    def test_no_partial_writer_integration_after_quota(self):
+        state = self.start([task("writer"), task("reader","quota",writes=False)],
+                           "--max-calls","3","--jobs","2")
+        self.assertEqual(state["status"], "QUOTA")
+        state = self.run_cli("recover", "pilot")
+        self.assertEqual(state["status"], "BUDGET")
+        self.assertEqual(state["calls"], 2)
+        self.assertEqual(state["head"], state["base"])
+        self.assertEqual(state["done"], [])

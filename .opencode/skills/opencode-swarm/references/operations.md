@@ -17,7 +17,7 @@ read-only intent, provider restrictions and existing work across modes.
 | test | Inspect trusted checks, run `gate.py test`, review each result and receipt. Do not repair, delegate, infer coverage or claim approval. |
 | review GOAL | Send original goal, base and diff to a fresh reviewer. Validate the proposed counterexample in isolation. Report findings and missing evidence. No edits or self-approval. |
 | clean SCOPE | Use build on explicit scope with existing behavior as the contract. Remove dead code, false success, filler and duplicated logic. Keep the public API stable. Require regression tests and review. |
-| benchmark [A B] | Run `operations.py benchmark` with zero or two run IDs. No IDs simulates scheduling only. See comparison protocol below. |
+| benchmark [A B] | Run `operations.py benchmark` with zero or 2–60 distinct run IDs. No IDs simulates scheduling only. See comparison protocol below. |
 | harden SCOPE | Trace trust boundaries and failure modes. Use build to add narrowly scoped defensive checks and negative tests. Preserve legitimate cases. No live probes or production changes. |
 | overnight RUN PLAN | Validate the task plan, model and limits below. Use the local supervisor only when explicitly requested. |
 | status RUN | Read `supervisor.py status RUN`. Report base, last accepted candidate, calls reserved, unknown usage, active or interrupted tasks and next safe action. A saved RUNNING state alone cannot prove liveness. |
@@ -47,22 +47,49 @@ certification or full compliance from this mapping.
 ## Trusted project checks
 
 Review `swarm.checks.json` and the invoked code before execution. Each entry
-has a unique lowercase slug, kind and argv array. No shell expansion. A leading
+has a unique lowercase slug, kind and argv array. Use `covers` to map
+changed paths to passing cases. No shell expansion. A leading
 `python` uses this interpreter. Require a nonempty measured suite. An example
 for a Python project follows.
 
 ```json
-{"checks":[{"id":"unit","kind":"unittest","argv":["python","-B","-m","unittest","discover","-s","tests"]}]}
+{"checks":[{"id":"unit","kind":"unittest","argv":["python","-B","-m","unittest","discover","-s","tests","-v"],
+  "covers":[{"paths":["SOURCE_PATH"],"cases":["FULL_TEST_ID"],"purpose":"behavior"}]}]}
 ```
 
-Use `node` with Node TAP, `unittest` with its normal summary, or the supplied
-`model` and `browser` scripts in the order shown in the repository manifest.
-Use `guards` for policy inventory, `command` for extra build, type, lint or
-integration checks and `metrics` for an adapter that runs trusted measurement
-tools and prints a single JSON object of observed keys from [standards](standards.md).
-Use disjoint metric keys. Never substitute constants. Keep test selection,
-baselines and adapters under independent review. Lock trusted CI definitions
-and require review for changes to them in the consuming repository.
+Replace placeholders with the repository's paths and full case IDs. Run
+`gate.py test` and inspect `checks[].cases` in its receipt. Use verbose Python
+unittest, Node TAP, named model regressions or browser step names. Case-sensitive
+shell globs match paths and `*` spans directory separators. Every listed case
+must pass on this run. A release needs a mapping for each changed script.
+Use `failure` for service and API error paths, `persistence` for database changes
+and `journey` for frontend changes. Browser journeys must perform an action and
+show a change in an asserted field and load the changed asset at every viewport. A bundled app needs a trusted build-to-source mapping
+before the static browser adapter can verify it. Keep the release open when
+coverage is missing. Independently verify that the assertions match the goal.
+
+Use `guards` for inventory and `command` for extra build, type or lint checks.
+Neither substitutes for a behavioral test. The model contract can specify
+`requiredRegressions` as a map of filename stems to exact event sequences.
+
+### Strict measurement adapters
+
+Use `kind` set to `metrics`, `argv` beginning with `python` and a relative script
+path, and `tool_sha256` set to the SHA-256 of the independently reviewed Python
+adapter already in the base commit. Pin its dependencies separately. The adapter
+runs the measurement tool on the current inputs. Parse `SWARM_MEASUREMENT` as
+JSON and preserve run, base, revision, scope and tool_sha256. Add a `counts`
+object with [metric keys](standards.md). For each percentage supply an array
+of two integers, numerator then nonzero denominator. Supply nonnegative
+integer counts for the remaining metrics. Write this JSON to the new file at
+`SWARM_REPORT`. Print a single JSON object with `sha256` of those exact bytes.
+The gate verifies the report and truncates percentages to two decimals.
+Never overlap metric keys between tools. Missing strict metrics block release.
+
+Review the adapter, mapping, reports and CI configuration independently.
+A digest detects stale or changed evidence but cannot prove the adapter is
+honest. Keep measurement tools and test selection under separate review.
+Never substitute constants for measurements.
 
 Checks run sequentially with a default timeout of 180 seconds per command.
 Set `SWARM_CHROMIUM` to a trusted installed executable if needed. Review
@@ -74,6 +101,7 @@ nor an OS sandbox. Never execute untrusted code with secrets or service access.
 
 ## Bounded unattended runs
 
+Start with one job. Keep live runs serial until the pilot succeeds on the chosen route.
 Use an isolated disposable machine or container and a trusted clean checkout.
 Install dependencies that each new worktree can access. Ignored dependencies
 are not copied. Check disk capacity before a large plan. Review provider
@@ -90,7 +118,7 @@ Save the plan outside the new run folder. A read-only pilot is bundled.
 
 ```powershell
 $s = ".opencode/skills/opencode-swarm/scripts"
-python "$s/supervisor.py" start pilot examples/pilot.json --model PROVIDER/MODEL --max-calls 3 --jobs 2
+python "$s/supervisor.py" start pilot examples/pilot.json --model PROVIDER/MODEL --max-calls 3 --jobs 1
 python "$s/supervisor.py" status pilot
 python "$s/supervisor.py" stop pilot
 python "$s/supervisor.py" recover pilot
@@ -104,7 +132,7 @@ No parent branch is updated. Inspect the candidate path, base-to-head diff and
 receipts. Obtain fresh independent review and run release in that worktree.
 A read-only pilot has no release diff. Never delete worktrees automatically.
 
-- Default four active jobs and one writer. Max six and two. One supervisor per
+- Default one job and one writer. Max six and two. One supervisor per
   checkout. Limit plans to 50 tasks. Default ten reserved calls, up to 150 with
   `--max-calls`. Set a per-call `--timeout` in seconds, default 600. Each call can
   contain multiple model steps. `--max-tokens` defaults to zero (off), checks
@@ -112,7 +140,7 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   enabled. An in-flight wave can exceed it. These controls cannot enforce cost.
 - Never switch provider or buy credits. Quota and authentication failures pause.
   Retry one transient failure after backoff. Three attempts per task maximum.
-  A failed wave can repeat successful siblings. Calls are reserved before launch.
+  A failed wave retains read-only reports for the same inputs and replays writers in new worktrees. Calls are reserved before launch.
   Inspect `state.json`, worker reports and gate logs locally. They can contain
   sensitive text. Do not send them to other services.
 - After a quota reset, use recover with the same run ID and unchanged base.
@@ -121,8 +149,15 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   `recover RUN --retry-interrupted`. Never replay completed waves. For exhausted
   limits or a changed plan, inspect the retained work and start a separately
   approved run with a fresh budget. Never edit checkpoint counters.
-- For a real benchmark run the same plan, base, provider/model and checks with
+- For a real benchmark use the same plan, base, provider/model, budgets and checks with
   `--jobs 1` then a larger worker count and different run ID. Compare wall time
   including pauses, calls, retries, reported tokens, unknown usage and manually
   verified defects. Repeat under similar conditions. Neither scheduling counts
   nor elapsed time alone establish correctness or savings.
+
+Use at least three completed runs per configuration. Compare all IDs together
+with `operations.py benchmark RUN1 RUN2 RUN3 RUN4 RUN5 RUN6`. Review limitations
+before interpreting the medians. Different final trees or checks and recovered
+runs prevent a timing comparison. Missing usage suppresses token medians.
+Inspect the completed work independently for correctness. Preserve the detached
+worktrees and their receipts until the comparison finishes.

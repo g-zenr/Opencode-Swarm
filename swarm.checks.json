@@ -1,9 +1,46 @@
 {
   "checks": [
-    {"id": "python", "kind": "unittest", "argv": ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]},
-    {"id": "architecture", "kind": "guards", "argv": ["python", ".opencode/skills/opencode-swarm/scripts/guards.py"]},
-    {"id": "javascript", "kind": "node", "argv": ["node", "--test", "--test-reporter=tap", "tests/model.test.mjs"]},
-    {"id": "workflow", "kind": "model", "argv": ["node", ".opencode/skills/opencode-swarm/scripts/model.mjs", "examples/overtime/contract.json", "examples/overtime/domain/request.mjs", "examples/overtime/regressions"]},
-    {"id": "ui", "kind": "browser", "argv": ["python", ".opencode/skills/opencode-swarm/scripts/browser.py", "examples/overtime/features.json"]}
+    {
+      "id": "python", "kind": "unittest",
+      "argv": ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"],
+      "covers": [
+        {"paths": [".opencode/skills/opencode-swarm/scripts/instructions.py", ".opencode/skills/opencode-swarm/scripts/quality.py", "tests/test_quality.py"], "cases": ["test_quality.QualityTests.test_packaged_instructions_are_portable"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/supervisor.py", "tests/test_supervisor.py"], "cases": ["test_supervisor.SupervisorTests.test_retry_only_failed_reader", "test_supervisor.SupervisorTests.test_no_partial_writer_integration_after_quota"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/evidence.py", ".opencode/skills/opencode-swarm/scripts/gate.py", "tests/test_gate.py"], "cases": ["test_gate.GateTests.test_measured_lines_respond_to_uncovered_change", "test_gate.GateTests.test_strict_branch_and_mutation_scores_drop_when_a_case_is_removed"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/browser.py", "tests/test_features.py"], "cases": ["test_features.FeatureMapTests.test_acceptance_requires_exercised_asset_and_action"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/guards.py", "tests/test_guards.py"], "cases": ["test_guards.BoundaryTests.test_relative_multiline_and_reexports"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/waves.py", "tests/test_swarm.py"], "cases": ["test_swarm.WaveTests.test_fifty_tasks_are_bounded"], "purpose": "behavior"},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/demo.py", "tests/test_swarm.py"], "cases": ["test_swarm.DemoTests.test_red_partial_green_then_regression"], "purpose": "behavior"},
+        {"paths": ["tests/cli_smoke.py", "tests/fixtures/opencode-2.6.5.json"], "cases": ["test_supervisor.SupervisorTests.test_native_cli_captures"]},
+        {"paths": [".opencode/skills/opencode-swarm/scripts/operations.py", "tests/benchmark_swarm.py"], "cases": ["test_supervisor.SupervisorTests.test_measured_benchmark_requires_equal_inputs", "test_supervisor.SupervisorTests.test_benchmark_refuses_changed_receipts", "test_supervisor.SupervisorTests.test_benchmark_summary_needs_repeats_and_same_tree"], "purpose": "behavior"},
+        {"paths": ["examples/overtime/server/*", "tests/test_payments.py"], "cases": ["test_payments.Payments.test_denied_requests_leave_no_payment", "test_payments.Payments.test_write_failure_rolls_back_and_allows_retry"], "purpose": "failure"},
+        {"paths": ["examples/overtime/server/*"], "cases": ["test_payments.Payments.test_overlapping_retries_on_independent_connections"], "purpose": "persistence"}
+      ]
+    },
+    {
+      "id": "architecture", "kind": "guards",
+      "argv": ["python", ".opencode/skills/opencode-swarm/scripts/guards.py"]
+    },
+    {
+      "id": "javascript", "kind": "node",
+      "argv": ["node", "--test", "--test-reporter=tap", "tests/model.test.mjs"],
+      "covers": [
+        {"paths": [".opencode/skills/opencode-swarm/scripts/model.mjs", "tests/model.test.mjs"], "cases": ["required regression paths cannot be removed, duplicated or replaced"], "purpose": "behavior"}
+      ]
+    },
+    {
+      "id": "workflow", "kind": "model",
+      "argv": ["node", ".opencode/skills/opencode-swarm/scripts/model.mjs", "examples/overtime/contract.json", "examples/overtime/domain/request.mjs", "examples/overtime/regressions"],
+      "covers": [
+        {"paths": ["examples/overtime/domain/*", "examples/overtime/contract.json", "examples/overtime/regressions/*"], "cases": ["retry", "self-approval"], "purpose": "behavior"}
+      ]
+    },
+    {
+      "id": "ui", "kind": "browser",
+      "argv": ["python", ".opencode/skills/opencode-swarm/scripts/browser.py", "examples/overtime/features.json"],
+      "covers": [
+        {"paths": ["examples/overtime/ui/*", "examples/overtime/features.json"], "cases": ["submit", "deny-self", "reject", "resubmit", "approve", "pay", "retry"], "purpose": "journey"}
+      ]
+    }
   ]
 }

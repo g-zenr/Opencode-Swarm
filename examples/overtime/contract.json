@@ -1,4 +1,8 @@
 {
+  "requiredRegressions": {
+    "self-approval": ["employee.submit", "employee.approve"],
+    "retry": ["employee.submit", "leader.approve", "payroll.pay", "payroll.pay"]
+  },
   "initial": "Draft",
   "states": {
     "Draft":    {"stage": "Draft",    "payments": 0},

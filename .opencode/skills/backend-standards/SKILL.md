@@ -21,7 +21,8 @@ Document the existing caller contract and compatibility constraints before editi
   counts on representative data and avoid one lookup per returned row.
 - Use the project's structured logger. Record correlation IDs and outcomes,
   reserve errors for failures and warnings for degradation, and keep debug detail
-  safe. Exclude credentials, raw bodies, personal data and payroll amounts.
+  safe. Exclude secrets, raw payloads, personal data and any other fields the
+  project's data policy classifies as sensitive.
 
 ## Evidence
 

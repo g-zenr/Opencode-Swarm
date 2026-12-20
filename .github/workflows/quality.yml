@@ -31,12 +31,15 @@ jobs:
           fi
           export SWARM_CHROMIUM="$(command -v google-chrome)"
           python .opencode/skills/opencode-swarm/scripts/gate.py test --base "$BASE"
-      - name: Publish synthetic screenshots and checksums
+      - name: Compare six offline runs and verify equivalent output
+        run: python tests/benchmark_swarm.py > swarm-runs/benchmark.json
+      - name: Publish benchmark, synthetic screenshots and receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: overtime-ui
           path: |
+            swarm-runs/benchmark.json
             swarm-runs/proof-*/run.json
             swarm-runs/browser-*/*.png
             swarm-runs/browser-*/report.json
