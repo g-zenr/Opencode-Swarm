@@ -111,7 +111,7 @@ class QualityTests(unittest.TestCase):
 
     def test_evidence_tied_to_revision(self):
         proof = self.sample()
-        self.assertEqual(self.check(proof, 0)["status"], "VERIFIED_RECORD")
+        self.assertEqual(self.check(proof, 0)["status"], "RECORD_ONLY")
         self.write("web/cart.tsx", "export const total = 1\n")
         self.assertIn("stale", str(self.check(proof)))
 

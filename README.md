@@ -1,8 +1,30 @@
-# OpenCode Swarm v3
+# OpenCode Swarm v4
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and asks a fresh reviewer to challenge the result.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
+
+## Start with the evidence
+
+V4 runs the project’s declared checks and records the revision, exit codes,
+test counts and artifact hashes. The optional supervisor uses detached Git
+worktrees to run a bounded queue. A passing wave leaves a **local candidate**
+for independent review. Nothing is deployed or merged.
+
+| What you want | Enter in OpenCode |
+| --- | --- |
+| See project risks and missing checks | `/swarm assess` |
+| Inspect a decision before writing code | `/swarm design GOAL` then `/swarm challenge GOAL` |
+| Run trusted checks on the current change | `/swarm test` |
+| Review or improve a specific area | `/swarm review GOAL`, `/swarm clean SCOPE`, `/swarm harden SCOPE` |
+| Try a 50-task queue without launching workers | `/swarm benchmark` |
+| Manage supervised runs | `/swarm status RUN`, `/swarm stop RUN`, `/swarm recover RUN` |
+| Check the final change with an independent QA record | `/swarm release BASE RECORD` |
+
+The [operator guide](.opencode/skills/opencode-swarm/references/operations.md)
+covers setup, all additional modes, 25 review responsibilities and their
+standards. Pick the relevant checks for each change. The responsibilities
+do not require 25 sessions.
 
 ## Try it on Windows
 
@@ -14,6 +36,15 @@ git clone https://github.com/g-zenr/Opencode-Swarm.git
 Set-Location Opencode-Swarm
 python -m unittest discover -s tests -v
 opencode
+```
+
+Already cloned? From a clean main checkout use `git pull --ff-only`.
+To assess setup and simulate scheduling **without calling a model**, run
+
+```powershell
+$s = ".opencode/skills/opencode-swarm/scripts"
+python "$s/operations.py" assess
+python "$s/operations.py" benchmark
 ```
 
 If your Windows Python launcher is `py`, use `py -3` in place of `python`.
@@ -30,7 +61,7 @@ overages in your account if you want a fixed budget. Then enter
 
 The command loads the [skill](.opencode/skills/opencode-swarm/SKILL.md).
 If the command is missing, start a new session from the repository root and ask
-`Use @opencode-swarm for the demo`. Check that all three project agents are
+`Use @opencode-swarm for the demo`. Check that the three interactive subagents are
 available. Review local policy prompts before approving any tool use.
 
 ### What success looks like
@@ -50,7 +81,7 @@ unit tests exercise the planner and checker without any model calls. The
 
 ## Verify the sample workflow
 
-V3 adds executable checks for module boundaries, workflow transitions and
+The sample has executable checks for module boundaries, workflow transitions and
 browser behavior. In this clone, use `/swarm verify` after installing the
 optional tools below. To try the checks without spending model credits, run
 the same scripts directly. Use Node.js 22+ for the model and Python 3.10+
@@ -70,11 +101,14 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r examples/overtime/requirements.txt
 python -m playwright install chromium
-python .opencode/skills/opencode-swarm/scripts/browser.py examples/overtime/features.json
+python .opencode/skills/opencode-swarm/scripts/gate.py test
 ```
 
 The [overtime example](examples/overtime/) uses synthetic identity labels and
-tab-local data. No real payroll, authentication or database is connected.
+tab-local data. A separate [SQLite exercise](tests/test_payments.py) tests tenant
+isolation, four concurrent payroll retries and recovery from a failed write.
+It uses a temporary database and is independent of the UI. No live accounts,
+payroll services or external databases are used.
 The independent [contract](examples/overtime/contract.json) specifies the
 allowed transitions. Every other declared event must preserve the state.
 
@@ -99,8 +133,9 @@ stateDiagram-v2
 
 The browser driver writes screenshots and a checksum report to a new
 `swarm-runs/browser-*` folder. GitHub Actions publishes the synthetic
-`overtime-ui` artifact for seven days. The default run checks text, CSS and
-layout. To require identical pixels, add `--baseline PATH` pointing to an
+`overtime-ui` artifact for seven days. The sample checks text, CSS, layout, document language, title,
+headings, main landmark, button names and sizes, and a keyboard focus outline.
+Full accessibility still requires additional manual and automated assessment. To require identical pixels, add `--baseline PATH` pointing to an
 approved run in an identical environment. The comparison uses exact PNG bytes.
 
 ### Turn a discovered defect into a permanent check
@@ -157,12 +192,19 @@ errors. Vague names, narrative comments, skipped tests and type escapes trigger
 review. These are limited heuristics. A reviewer still checks design quality,
 security, actual behavior and evidence. Existing local linters and tests still run.
 
-For builds the coordinator records a separate review for the changed files.
-The evidence check rejects stale revisions, self-review and missing skill results.
-It validates the record's structure. It cannot establish that the reported test
-runs happened. For measured thresholds request `/swarm build Use strict QA for
-this change ...`. Strict mode needs actual coverage, mutation and acceptance
-reports. See the routing guide for JSON fields and CLI options.
+| Result | Meaning |
+| --- | --- |
+| RECORD_ONLY | The review form matched the scanned change. No checks were executed by this validation. |
+| CHECKS_PASSED | The trusted [manifest](swarm.checks.json) ran successfully against a stable snapshot. |
+| CANDIDATE | The supervisor completed the requested waves and retained a local checkout. |
+| REVIEWED | A matching independent record was supplied and the release gate reran the checks. Session identities and subjective claims require independent confirmation. |
+
+Strict mode needs current measurements for changed lines (90%), branches
+(85%), mutation score (80%), acceptance and critical flows (100% each),
+plus zero failed tests, unexplained skips and critical defects. The bundled
+manifest deliberately lacks an application-specific metrics adapter.
+Strict release remains blocked until those measurements are supplied and
+verified. CI runs the ordinary test gate and never signs a QA record.
 
 ## Use the skill in another repository
 
@@ -174,7 +216,12 @@ Add `/swarm-runs/` to the destination's `.gitignore`.
 
 - [skills/](.opencode/skills/) including all 13 skill directories, scripts and references
 - [commands/swarm.md](.opencode/commands/swarm.md)
-- [agents/swarm-scout.md](.opencode/agents/swarm-scout.md), [agents/swarm-builder.md](.opencode/agents/swarm-builder.md) and [agents/swarm-reviewer.md](.opencode/agents/swarm-reviewer.md)
+- All five [agent files](.opencode/agents/), including the supervised writer and auditor
+
+At the Git root create a reviewed `swarm.checks.json` using the
+[manifest guide](.opencode/skills/opencode-swarm/references/operations.md#trusted-project-checks).
+Point it at the destination's own tests and CI tools. Commit the trusted setup
+before starting any unattended run.
 
 Define your own `swarm.policy.json` at the Git root for import checks. Adapt
 the feature map, adapter, contract and CI commands to the target application.
@@ -194,6 +241,26 @@ Start a fresh OpenCode session there and choose one request.
 For resume, supply the actual run folder from your previous report. The
 coordinator rechecks the working tree and evidence before continuing.
 
+## Try a supervised run
+
+First run `gate.py test` successfully in a trusted isolated clone. The
+[read-only pilot](examples/pilot.json) requests two investigations and a
+dependent review. Each worker uses a separate OpenCode session and consumes
+your chosen model allowance. Replace the placeholder with an exact model ID
+you verified under the intended provider. Use the native executable.
+
+```powershell
+$s = ".opencode/skills/opencode-swarm/scripts"
+python "$s/supervisor.py" start pilot examples/pilot.json --model PROVIDER/MODEL --jobs 2 --max-calls 3
+python "$s/supervisor.py" status pilot
+```
+
+Keep the terminal open. For recovery, review the
+[overnight procedure](.opencode/skills/opencode-swarm/references/operations.md#bounded-unattended-runs).
+The runner reserves calls, caps retries and pauses on quota or billing errors.
+The token limit is approximate and checked between waves. Separate Git
+worktrees share the host. They do not isolate secrets or untrusted programs.
+
 ## Control cost and scope
 
 - The primary session coordinates. The scout and reviewer have read-only tool
@@ -203,12 +270,12 @@ coordinator rechecks the working tree and evidence before continuing.
   Children normally inherit the selected model. Check existing local overrides
   before starting. The skill cannot inspect your account balance or enforce a
   provider spending cap.
-- Start with three active children and one writer. For a larger experiment use
+- Interactive builds default to three active children and one writer. For a larger experiment use
   the [wave planner](.opencode/skills/opencode-swarm/references/queue.md).
   It accepts up to 50 queued tasks and suggests at most six active children
   and two non-overlapping writers. These are project defaults and bounds.
-  Scheduling depends on the coordinator following the plan.
-- File ownership is cooperative. The planner checks declared paths, not OS
+  The supervisor defaults to four active jobs and one writer.
+- Interactive file ownership is cooperative. The planner checks declared paths, not OS
   locks, symlink aliases or cross-process edits. The workflow has no background
   daemon. Resume explicitly after quota resets or interruptions.
 - Compare a solo run with a swarm on the same starting revision and checks.

@@ -20,7 +20,8 @@ def require(condition, message):
 
 def read_map(file):
     plan = json.loads(file.read_text(encoding="utf-8-sig"))
-    require(set(plan) - {"visual"} == {"entry", "assets", "viewports", "steps"}, "invalid feature map")
+    require(set(plan) - {"visual", "accessibility"} == {"entry", "assets", "viewports", "steps"}, "invalid feature map")
+    require(type(plan.get("accessibility", False)) is bool, "invalid accessibility option")
     for selector, properties in plan.get("visual", {}).items():
         require(selector and isinstance(properties, dict) and properties and
                 all(isinstance(value, str) and value for value in properties.values()), "invalid CSS check")
@@ -79,6 +80,11 @@ def exercise(page, plan, assets, label, out, baseline):
                 if button.evaluate("el => el === document.activeElement"):
                     break
             expect(button).to_be_focused()
+            if plan.get("accessibility"):
+                require(button.evaluate("""el => {
+                  const style = getComputedStyle(el)
+                  return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2
+                }"""), "expected a visible keyboard focus outline")
             page.keyboard.press("Enter")
         elif "click" in step:
             page.get_by_role("button", name=step["click"], exact=True).click()
@@ -98,6 +104,16 @@ def exercise(page, plan, assets, label, out, baseline):
           const r = el.getBoundingClientRect()
           return !r.width || (r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1)
         })"""), f"clipped control at {name}")
+        if plan.get("accessibility"):
+            require(page.title().strip() and page.locator("html").get_attribute("lang"), "missing title or lang")
+            expect(page.get_by_role("main")).to_be_visible()
+            expect(page.get_by_role("heading", level=1)).to_be_visible()
+            for control in page.get_by_role("button").all():
+                expect(control).to_have_accessible_name(re.compile(r"\S"))
+                require(control.evaluate("""el => {
+                  const rect = el.getBoundingClientRect()
+                  return rect.width >= 24 && rect.height >= 24
+                }"""), f"undersized button at {name}")
         page.evaluate("document.fonts.ready")
         file = f"{label}-{name}.png"
         png = page.screenshot(path=out / file, full_page=True, animations="disabled")
@@ -132,6 +148,7 @@ def main():
             finally:
                 context.close()
         result = {"engine": browser.version, "screenshots": receipts,
+                  "accessibility": plan.get("accessibility", False),
                   "baselineCompared": bool(args.baseline),
                   "inputs": {url: hashlib.sha256(data).hexdigest() for url, (_, data) in assets.items()},
                   "featureMap": hashlib.sha256(args.features.read_bytes()).hexdigest()}

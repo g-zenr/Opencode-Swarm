@@ -55,10 +55,11 @@ commands that change state. The isolated demo has its own acceptance criteria.
    PASS only after confirming its rules. Put a concise observed result, command
    or artifact reference and unresolved limitations in `evidence`. Missing or
    failed evidence must remain visible. Do not fabricate measures or identities.
-5. Run the final check with the same base and optional domains.
+5. Inspect the [trusted check manifest](operations.md) and run the final check
+   with the same base and optional domains. It executes project code.
 
    ```sh
-   python .opencode/skills/opencode-swarm/scripts/quality.py --base BASE --evidence swarm-runs/RUN/qa.json
+   python .opencode/skills/opencode-swarm/scripts/gate.py release --base BASE --evidence swarm-runs/RUN/qa.json
    ```
 
    For an explicitly requested strict run append `--strict` and supply all metrics.
@@ -67,7 +68,10 @@ commands that change state. The isolated demo has its own acceptance criteria.
    Counts for `failed`, `critical_defects` and `unexplained_skips` must equal zero.
    Reference the original reports in the test evidence. Keep stricter project
    thresholds. Missing metrics cannot pass strict mode.
-6. Require VERIFIED_RECORD plus actual review and checks for a build PASS.
+   Even in ordinary mode every numeric claim must match a newly run measurement.
+   Leave unavailable values null. Resolve or explain skips and open findings.
+6. Require REVIEWED plus actual independent review and checks for a build PASS.
+   RECORD_ONLY validates the form. CHECKS_PASSED reports execution without review.
    SCANNED only reports the static scan. NO_CHANGES needs an explanation.
    Exit 1 indicates findings or failed validation. Exit 2 indicates a prerequisite
    or input problem. If checks are unavailable, report PARTIAL or BLOCKED.
@@ -81,7 +85,7 @@ The checker inspects final working files against a Git base, including staged,
 unstaged and untracked non-ignored files. It does not inspect ignored outputs,
 intermediate commits or index-only differences reverted in the working tree.
 Review the staged diff separately before committing. Run from a trusted checkout.
-The helper executes Git locally and never executes the files under review.
+Only the static quality.py helper avoids running project checks.
 It uses narrow single-line rules for common web code, Python syntax and exception
 checks, and path-based routing for other files. It cannot certify security,
 rendering, architecture or real-world behavior. Evidence validation checks the

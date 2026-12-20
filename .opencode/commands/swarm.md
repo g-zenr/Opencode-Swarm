@@ -1,5 +1,5 @@
 ---
-description: Build, audit, plan, check quality, verify, resume or run the swarm demo
+description: Plan, build, test, review, benchmark, supervise or recover an OpenCode swarm
 subagent: false
 ---
 

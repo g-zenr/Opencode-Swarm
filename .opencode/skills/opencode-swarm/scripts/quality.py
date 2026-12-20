@@ -210,7 +210,7 @@ def main():
         if any(item["severity"] == "block" for item in report["findings"]):
             errors.append("blocking source findings")
         report["errors"] = errors
-        report["status"] = ("FAIL" if errors else "VERIFIED_RECORD" if args.evidence
+        report["status"] = ("FAIL" if errors else "RECORD_ONLY" if args.evidence
                             else "SCANNED" if report["files"] else "NO_CHANGES")
         print(json.dumps(report, indent=2, sort_keys=True))
         return int(bool(errors))

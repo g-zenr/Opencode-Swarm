@@ -1,0 +1,5 @@
+[
+  {"id":"retry","after":[],"writes":[],"goal":"Read examples/overtime/domain/request.mjs and the contract. Check that a second payment leaves exactly one entry. Cite the decisive branch."},
+  {"id":"approval","after":[],"writes":[],"goal":"Read examples/overtime/domain/request.mjs and the contract. Verify self-approval leaves Pending unchanged. Cite the decisive branch."},
+  {"id":"review","after":["retry","approval"],"writes":[],"goal":"Independently inspect examples/overtime/features.json against the domain module. Identify any missing assertions for self-approval and repeated payment. Give one counterexample."}
+]

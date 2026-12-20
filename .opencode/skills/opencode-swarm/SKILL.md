@@ -5,7 +5,7 @@ description: Coordinate an explicit OpenCode coding swarm for a feature, bug, au
 
 # OpenCode swarm
 
-Act as coordinator in the current session. Use the native subagent tool for real
+Act as coordinator in the current session. For interactive work use the native subagent tool for real
 child sessions. Never simulate votes, reports, IDs, tool results or concurrency.
 Read the user's goal, project instructions and repository conventions first.
 Use paths relative to the project root for work and the skill base for helpers.
@@ -16,6 +16,10 @@ With no goal, show the modes and suggest `/swarm demo`. Do not start work.
 For every mode except demo, read [the standards router](references/standards.md).
 Use the applicable standards before planning assignments. For the demo use
 the core principles but follow the isolated demo checks instead of the Git gate.
+For **init, assess, design, challenge, test, review, clean, benchmark, harden,
+overnight, status, stop, recover, learn and release**, follow the
+[operations guide](references/operations.md). Use its risk checklist for builds.
+Only explicit overnight or recover requests may launch the supervisor.
 If a mode needs a goal or run path and it is missing, show a usage example.
 
 - **verify** — Follow [executable verification](references/verification.md).
@@ -52,7 +56,7 @@ Use up to three active children, one writer, and one swarm per worktree by
 default. Caps exclude the coordinator. Use fewer when tasks share context.
 For an explicit scale test, queue up to 50 tasks per plan, with at most six
 active children and two writers. Require distinct, independent file ownership
-for concurrent writers. If directories overlap, generated files are shared,
+for concurrent writers. Outside the demo, use isolated worktrees for multiple writers. If directories overlap, generated files are shared,
 paths alias, or tests use shared state, serialize. Never have children delegate.
 Do not publish, push, deploy, migrate live data or discard work as part of this skill.
 
@@ -101,7 +105,7 @@ Do not publish, push, deploy, migrate live data or discard work as part of this 
    directly. Stop after two repair rounds per task. Turn repeatable failure modes
    into a focused regression test or a narrow automated check.
 8. **Close.** Complete the standards router's evidence check for build and
-   build-resume. Require VERIFIED_RECORD and report which standards were used.
+   build-resume. Require REVIEWED and report which standards were used.
    Report PASS only for verified behavior, completed required checks,
    actual delegation and a clean independent review of the final changes.
    Use PARTIAL for incomplete evidence, BLOCKED for unavailable prerequisites,

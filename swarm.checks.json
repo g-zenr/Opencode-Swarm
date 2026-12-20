@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {"id": "python", "kind": "unittest", "argv": ["python", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]},
+    {"id": "architecture", "kind": "guards", "argv": ["python", ".opencode/skills/opencode-swarm/scripts/guards.py"]},
+    {"id": "javascript", "kind": "node", "argv": ["node", "--test", "--test-reporter=tap", "tests/model.test.mjs"]},
+    {"id": "workflow", "kind": "model", "argv": ["node", ".opencode/skills/opencode-swarm/scripts/model.mjs", "examples/overtime/contract.json", "examples/overtime/domain/request.mjs", "examples/overtime/regressions"]},
+    {"id": "ui", "kind": "browser", "argv": ["python", ".opencode/skills/opencode-swarm/scripts/browser.py", "examples/overtime/features.json"]}
+  ]
+}
