@@ -1,8 +1,34 @@
-# OpenCode Swarm v6.0
+# OpenCode Swarm v6.1
 
 Run a small team from one OpenCode session. The coordinator gives each builder
 a specific file, runs the checks and uses separate specification, quality and integration reviews for release.
 Try two independent fixes with `/swarm demo`, or [verify a synthetic overtime workflow](#verify-the-sample-workflow) with `/swarm verify`.
+
+## Working while your provider is capped
+
+Run these commands directly in PowerShell from the repository root. The first
+previews the bundled plan with a zero-call allowance. The second exercises the
+supervisor with local worker simulations and disposable Git worktrees. Both
+work without OpenCode, credentials or a provider connection.
+
+```powershell
+$s = ".opencode/skills/opencode-swarm/scripts"
+python -B "$s/supervisor.py" preview examples/pilot.json --jobs 2 --max-calls 0
+python -B -m unittest discover -s tests -p test_supervisor.py -v
+```
+
+The pilot schedules two readers together and one review afterward. Expect
+`provider_calls` of 0, `minimum_calls` of 3 and `CALL_BUDGET`. Substitute
+your own plan and chosen cap to check dependencies, file conflicts and the
+minimum calls needed if each worker succeeds the first time.
+
+For an existing supervised run, use `python -B "$s/supervisor.py" inspect RUN`
+with its run ID. The report shows which readers can be reused, which writers
+must repeat and what prevents recovery. Version 6.1 also checks saved gate
+receipts before recovery. A preview cannot see your account balance or reset
+time. One worker call may include several model requests.
+
+See [preview and recovery details](.opencode/skills/opencode-swarm/references/operations.md#offline-planning).
 
 ## What changed in 6.0
 
@@ -32,6 +58,7 @@ for independent review. Nothing is deployed or merged.
 | Run trusted checks on the current change | `/swarm test` |
 | Review or improve a specific area | `/swarm review GOAL`, `/swarm clean SCOPE`, `/swarm harden SCOPE` |
 | Try a 50-task queue without launching workers | `/swarm benchmark` |
+| Preview a plan or paused run | `/swarm preview PLAN`, `/swarm inspect RUN` |
 | Manage supervised runs | `/swarm status RUN`, `/swarm stop RUN`, `/swarm recover RUN` |
 | Check the final change with an independent QA record | `/swarm release BASE RECORD` |
 

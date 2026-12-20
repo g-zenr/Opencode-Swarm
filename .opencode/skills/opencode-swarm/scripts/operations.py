@@ -7,8 +7,7 @@ import shutil
 import subprocess
 import sys
 from statistics import median
-from supervisor import fingerprint, head, git
-from evidence import digest
+from supervisor import fingerprint, verify_candidate
 
 from gate import MANIFEST, load_checks, require
 from quality import inspect_tree, METRICS
@@ -71,19 +70,8 @@ def verified_result(folder, state):
             and sorted(state["done"]) == sorted(t["id"] for t in state["plan"]),
             "need complete v5 candidates")
     require(state.get("inputs") == fingerprint([state["plan"], state["settings"]]), "changed run inputs")
-    for gate in state["gates"]:
-        path = folder / gate["file"]
-        require(path.parent == folder and not path.is_symlink() and path.is_file(), "missing gate receipt")
-        raw = path.read_bytes()
-        require(digest(raw) == gate["digest"], "modified gate receipt")
-        report = json.loads(raw)
-        require(report["status"] == "CHECKS_PASSED" and report["snapshot"]["index"] == gate["tree"]
-                and report["checks"] and all(c["exit"] == 0 for c in report["checks"]), "incomplete gate receipt")
-    candidate = Path(state["candidate"])
-    require(candidate.parent == folder.resolve() and candidate.is_dir() and not candidate.is_symlink()
-            and head(candidate) == state["head"] and not git(candidate, "status", "--porcelain")
-            and git(candidate, "write-tree").decode().strip() == gate["tree"], "candidate missing or changed")
-    return gate["tree"], [(c["id"], c.get("count"), c.get("skipped"), c.get("expected_failures"),
+    report = verify_candidate(folder, state)
+    return report["snapshot"]["index"], [(c["id"], c.get("count"), c.get("skipped"), c.get("expected_failures"),
                            c.get("regressions"), c.get("sequences")) for c in report["checks"]]
 
 

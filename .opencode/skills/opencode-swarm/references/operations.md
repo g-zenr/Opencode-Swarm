@@ -19,6 +19,8 @@ read-only intent, provider restrictions and existing work across modes.
 | clean SCOPE | Use build on explicit scope with existing behavior as the contract. Remove dead code, false success, filler and duplicated logic. Keep the public API stable. Require regression tests and review. |
 | benchmark [A B] | Run `operations.py benchmark` with zero or 2–60 distinct run IDs. No IDs simulates scheduling only. See comparison protocol below. |
 | harden SCOPE | Trace trust boundaries and failure modes. Use build to add narrowly scoped defensive checks and negative tests. Preserve legitimate cases. No live probes or production changes. |
+| preview PLAN | Run `supervisor.py preview PLAN` with the requested limits. Report waves, minimum calls and budget shortfall. No dispatch. |
+| inspect RUN | Run `supervisor.py inspect RUN`. Report pending work, cached reads and pause reasons. Never resume from this mode. |
 | overnight RUN PLAN | Validate the task plan, model and limits below. Use the local supervisor only when explicitly requested. |
 | status RUN | Read `supervisor.py status RUN`. Report base, last accepted candidate, calls reserved, unknown usage, active or interrupted tasks and next safe action. A saved RUNNING state alone cannot prove liveness. |
 | stop RUN | Run `supervisor.py stop RUN`. This prevents the next wave. Current work can finish. |
@@ -107,6 +109,40 @@ Disclose omissions even on a zero exit. Local logs and reports are mutable.
 Tools and session IDs are trusted inputs. This is neither identity verification
 nor an OS sandbox. Never execute untrusted code with secrets or service access.
 
+## Offline planning
+
+Use a terminal directly if provider access is unavailable. A slash command
+still needs a coordinator session. From the project root use the following
+commands with a real plan path or saved run ID.
+
+```powershell
+$s = ".opencode/skills/opencode-swarm/scripts"
+python -B "$s/supervisor.py" preview PLAN --jobs 2 --writers 1 --max-calls 0
+python -B "$s/supervisor.py" inspect RUN
+```
+
+Preview uses the same plan and ownership rules as start. Only preview accepts
+a zero call cap. Inspect checks the saved baseline, candidate, prior gate
+receipts, usage counters and cached reader reports. It uses the original limits. Both commands
+skip OpenCode, workers and project checks. They create no run or checkpoint.
+Output lists task IDs without task prompts. Keep even these IDs private.
+
+- `minimum_calls` counts remaining worker launches if every attempt succeeds.
+  A writer from a failed wave must redo its work. After a worker failure, each verified
+  cached reader costs no additional call. If all workers finished but the
+  combined checks failed, the entire wave must run again. Calls can include multiple model steps.
+- `shortfall` is the number of missing calls under the chosen cap. `spare_calls`
+  is the remaining margin after the first pass. Neither measures provider quota.
+  With `--adaptive` the forecast uses current CPU capacity and prior token
+  observations. Future usage can change wave sizes or stop the run.
+- `blockers` records local budget limits, interruption and prior provider
+  errors. A saved quota error remains visible until recovery. No provider
+  is queried to find a reset time. Treat RUNNING as possibly still active.
+  Inspect the actual workers before considering a retry.
+- Exit 0 means the preview was computed, even when blockers exist. Exit 2
+  means the input or evidence could not be verified. Do not edit counters
+  or bypass a damaged receipt. Review the retained work before restarting.
+
 ## Bounded unattended runs
 
 Start with one job. Keep live runs serial until the pilot succeeds on the chosen route.
@@ -158,7 +194,7 @@ A read-only pilot has no release diff. Never delete worktrees automatically.
   These hints grant no approval or executable permissions.
 - Never switch provider or buy credits. Quota and authentication failures pause.
   Retry one transient failure after backoff. Three attempts per task maximum.
-  A failed wave retains read-only reports for the same inputs and replays writers in new worktrees. Calls are reserved before launch.
+  A worker failure retains successful reader reports for the same inputs. A failed integration check replays the whole wave. Calls are reserved before launch.
   Inspect `state.json`, worker reports and gate logs locally. They can contain
   sensitive text. Do not send them to other services.
 - After a quota reset, use recover with the same run ID and unchanged base.

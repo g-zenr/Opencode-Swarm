@@ -49,6 +49,7 @@ jobs:
           fi
           export SWARM_CHROMIUM="$(command -v google-chrome)"
           python .opencode/skills/opencode-swarm/scripts/gate.py test --base "$BASE"
+          python -B .opencode/skills/opencode-swarm/scripts/supervisor.py preview examples/pilot.json --jobs 2 --max-calls 0 > swarm-runs/preview.json
           python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv > swarm-runs/evaluation.json
       - name: Compare six offline runs and verify equivalent output
         run: python tests/benchmark_swarm.py > swarm-runs/benchmark.json
@@ -60,6 +61,7 @@ jobs:
           path: |
             swarm-runs/benchmark.json
             swarm-runs/evaluation.json
+            swarm-runs/preview.json
             swarm-runs/proof-*/*.lines.json
             swarm-runs/proof-*/run.json
             swarm-runs/browser-*/*.png
@@ -80,6 +82,8 @@ jobs:
       - name: Check Windows setup and evaluation catalog
         run: |
           python .opencode/skills/opencode-swarm/scripts/evaluate.py evals/scenarios.tsv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tests -p test_supervisor.py -k test_preview -k test_inspect_quota -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p test_payments.py -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

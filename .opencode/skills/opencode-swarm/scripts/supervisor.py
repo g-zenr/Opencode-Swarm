@@ -220,7 +220,7 @@ def capacity(settings, state, left):
     if not settings.get("adaptive"):
         return jobs
     jobs = min(jobs, left, os.cpu_count() or 1)
-    if settings["max_tokens"] and state["calls"]:
+    if settings.get("max_tokens") and state["calls"]:
         # Use the largest measured call to date as a reservation, never a price estimate.
         peak = max((event["tokens"] or 1 for event in state["history"]), default=1)
         jobs = min(jobs, (settings["max_tokens"] - state["tokens"]) // peak)
@@ -300,10 +300,111 @@ def integrate(folder, state, outputs):
     return True
 
 
+def verify_candidate(folder, state):
+    require(state["gates"] and state.get("candidate"), "missing candidate or gate receipt")
+    for gate in state["gates"]:
+        path = folder / gate["file"]
+        require(path.parent == folder and not path.is_symlink() and path.is_file(), "missing gate receipt")
+        raw = path.read_bytes()
+        require(digest(raw) == gate["digest"], "modified gate receipt")
+        report = json.loads(raw)
+        require(report["status"] == "CHECKS_PASSED" and report["snapshot"]["index"] == gate["tree"]
+                and report["checks"] and all(c["exit"] == 0 for c in report["checks"]), "incomplete gate receipt")
+    candidate = Path(state["candidate"])
+    require(candidate.parent == folder.resolve() and candidate.is_dir() and not candidate.is_symlink()
+            and head(candidate) == state["head"]
+            and not git(candidate, "--no-optional-locks", "status", "--porcelain")
+            and git(candidate, "rev-parse", "HEAD^{tree}").decode().strip() == gate["tree"],
+            "candidate missing or changed since the last checkpoint")
+    return report
+
+
+def checkpoint(folder):
+    path = folder / "state.json"
+    require(not path.is_symlink(), "linked checkpoint")
+    state = json.loads(path.read_text(encoding="utf-8"))
+    tasks, settings = state["plan"], state["settings"]
+    require(state.get("inputs") == fingerprint([tasks, settings]), "run inputs changed or pre-v5 checkpoint")
+    require(head(".") == state["base"], "starting commit changed")
+    safe_plan(tasks, settings["jobs"], settings["writers"])
+    require(len(set(state["done"])) == len(state["done"]), "duplicate completed task")
+    wave(tasks, state["done"], settings["jobs"], settings["writers"])
+    require(set(state["attempts"]) <= {task["id"] for task in tasks} and
+            all(type(n) is int and 1 <= n <= 3 for n in state["attempts"].values()) and
+            state["calls"] == sum(state["attempts"].values()) and
+            0 <= state["calls"] <= settings["max_calls"], "inconsistent call counters")
+    # A crash may reserve calls without recording their usage. Keep them unknown after recovery.
+    usage = [event["tokens"] for event in state["history"]]
+    interrupted = state["calls"] - len(usage) - len(state["active"])
+    require(interrupted >= 0 and all(n is None or (type(n) is int and n >= 0) for n in usage)
+            and state["tokens"] == sum(n for n in usage if n is not None)
+            and state["unknown_usage"] == usage.count(None) + interrupted, "inconsistent usage counters")
+    require(1 <= state.get("width", settings["jobs"]) <= settings["jobs"], "invalid pending width")
+    require(set(state["done"]) <= {item["task"] for item in state["history"] if item["status"] == "OK"},
+            "missing successful worker")
+    if state["done"] or state.get("candidate") or state["gates"]:
+        verify_candidate(folder, state)
+    else:
+        require(state["head"] == state["base"], "unverified candidate")
+    require((state["status"] == "CANDIDATE") == (len(state["done"]) == len(tasks))
+            or state["status"] == "CHECKPOINT", "inconsistent completion state")
+    return state
+
+
+def pending(tasks, done, width, writers, cached):
+    batch = wave(tasks, done, width, min(width, writers))
+    require(set(cached) <= {t["id"] for t in batch}, "cached reader outside pending wave")
+    remaining = [t for t in batch if t["id"] not in cached]
+    require(remaining, "invalid pending wave")
+    return remaining
+
+
+def preview(tasks, settings, folder=None, state=None):
+    """Forecast a successful first pass without dispatching workers or running project commands."""
+    done = [] if state is None else state["done"].copy()
+    cached = [] if state is None else retained_reads(folder, state)
+    left = settings["max_calls"] - (0 if state is None else state["calls"])
+    blockers = []
+    if state is not None:
+        if (folder / "STOP").exists():
+            blockers.append("STOP")
+        status = state["status"]
+        if status in {"QUOTA", "BILLING_OR_AUTH", "RUNNING", "SCOPE_VIOLATION", "CHECK_FAILED",
+                      "CHANGES", "TIMEOUT", "WORKER_ERROR", "TRANSIENT"}:
+            blockers.append(status)
+        if settings["max_tokens"] and len(done) < len(tasks):
+            if state["unknown_usage"] or (status == "RUNNING" and state["active"]):
+                blockers.append("UNKNOWN_USAGE")
+            if state["tokens"] >= settings["max_tokens"]:
+                blockers.append("TOKEN_BUDGET")
+    waves = []
+    required = 0
+    while len(done) < len(tasks):
+        width = settings["jobs"]
+        if settings.get("adaptive"):
+            # Future usage is unknown. Hold past observations fixed for the forecast.
+            width = capacity(settings, state or {"calls": 0}, max(1, left - required))
+        if state and not waves:
+            width = state.get("width", width)
+        readers = cached if not waves else []
+        batch = pending(tasks, done, width, settings["writers"], readers)
+        ids = [task["id"] for task in batch]
+        waves.append(ids)
+        done.extend(readers + ids)
+        required += len(ids)
+    if required > left:
+        blockers.append("CALL_BUDGET")
+    if state and any(state["attempts"].get(name, 0) >= 3 for batch in waves for name in batch):
+        blockers.append("ATTEMPT_LIMIT")
+    return dict(status="PREVIEW", provider_calls=0, checkpoint_status=state["status"] if state else None,
+                waves=waves, cached_readers=cached, calls_left=left, minimum_calls=required,
+                shortfall=max(0, required - left), spare_calls=max(0, left - required), blockers=blockers)
+
+
 def supervise(folder, state):
     settings = state["settings"]
     tasks = state["plan"]
-    prefix = cli_prefix()
+    prefix = None
     while len(state["done"]) < len(tasks):
         if (folder / "STOP").exists():
             return save(folder, state, "STOPPED")
@@ -315,13 +416,12 @@ def supervise(folder, state):
         cached = retained_reads(folder, state)
         # Cached readers are still pending until integration. Never expose them to dependents.
         width = state.setdefault("width", capacity(settings, state, left))
-        batch = wave(tasks, state["done"], width, min(width, settings["writers"]))
-        batch = [t for t in batch if t["id"] not in cached]
+        batch = pending(tasks, state["done"], width, settings["writers"], cached)
         if len(batch) > left:
             return save(folder, state, "BUDGET")
-        require(batch, "invalid pending wave")
         if any(state["attempts"].get(task["id"], 0) >= 3 for task in batch):
             return save(folder, state, "ATTEMPT_LIMIT")
+        prefix = prefix or cli_prefix()
         paths = []
         state["active"] = [t["id"] for t in batch]
         first = state["calls"] + 1
@@ -394,18 +494,20 @@ def supervise(folder, state):
 def arguments(args=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
-    for mode in ("start", "status", "recover", "stop"):
+    for mode in ("preview", "inspect", "start", "status", "recover", "stop"):
         command = sub.add_parser(mode)
-        command.add_argument("run")
-        if mode == "start":
+        if mode != "preview":
+            command.add_argument("run")
+        if mode in ("start", "preview"):
             command.add_argument("plan", type=Path)
-            command.add_argument("--model", required=True)
             command.add_argument("--adaptive", action="store_true")
-            command.add_argument("--recall", action="store_true")
-            command.add_argument("--repair-rounds", type=int, choices=range(3), default=0)
             command.add_argument("--jobs", type=int, default=1)
             command.add_argument("--writers", type=int, default=1)
             command.add_argument("--max-calls", type=int, default=10)
+        if mode == "start":
+            command.add_argument("--model", required=True)
+            command.add_argument("--recall", action="store_true")
+            command.add_argument("--repair-rounds", type=int, choices=range(3), default=0)
             command.add_argument("--max-tokens", type=int, default=0)
             command.add_argument("--timeout", type=int, default=600)
         if mode == "recover":
@@ -413,12 +515,25 @@ def arguments(args=None):
     return parser.parse_args(args)
 
 
+def read_plan(args):
+    tasks = json.loads(args.plan.read_text(encoding="utf-8-sig"))
+    safe_plan(tasks, args.jobs, args.writers)
+    minimum = 0 if args.mode == "preview" else 1
+    require(minimum <= args.max_calls <= 150, f"choose {minimum}..150 calls")
+    return tasks
+
+
 def dispatch(args):
+    if args.mode == "preview":
+        return preview(read_plan(args), vars(args))
     require(re.fullmatch("[a-z][a-z0-9-]{0,47}", args.run), "choose a lowercase run slug")
     require(not git(".", "rev-parse", "--show-prefix").strip(), "run at the project root")
     root = Path("swarm-runs")
     folder = root / args.run
     require(not root.is_symlink() and not folder.is_symlink(), "linked run directory")
+    if args.mode == "inspect":
+        state = checkpoint(folder)
+        return preview(state["plan"], state["settings"], folder, state)
     if args.mode == "stop":
         (folder / "STOP").touch()
         return {"status": "STOP_REQUESTED"}
@@ -436,10 +551,8 @@ def dispatch(args):
         require(not git(".", "status", "--porcelain"), "use a clean checkout with committed tools")
         load_checks()
         if args.mode == "start":
-            tasks = json.loads(args.plan.read_text(encoding="utf-8-sig"))
-            safe_plan(tasks, args.jobs, args.writers)
-            require(1 <= args.max_calls <= 150 and 10 <= args.timeout <= 3600 and args.max_tokens >= 0,
-                    "invalid call, timeout or token limit")
+            tasks = read_plan(args)
+            require(10 <= args.timeout <= 3600 and args.max_tokens >= 0, "invalid timeout or token limit")
             require(re.fullmatch(r"[a-zA-Z0-9][\w.-]*/[\w./#-]+", args.model), "explicit provider/model required")
             for role in ("swarm-writer", "swarm-auditor"):
                 require(Path(f".opencode/agents/{role}.md").is_file(), "install the overnight agents")
@@ -455,15 +568,7 @@ def dispatch(args):
                 state["reminders"] = {t["id"]: reminders(root, t, state["manifest"]) for t in tasks if t["writes"]}
             save(folder, state, "READY")
         else:
-            state = json.loads((folder / "state.json").read_text(encoding="utf-8"))
-            require(state.get("inputs") == fingerprint([state["plan"], state["settings"]]),
-                    "run inputs changed or pre-v5 checkpoint")
-            require(head(".") == state["base"], "starting commit changed")
-            if state.get("candidate"):
-                directory = Path(state["candidate"])
-                require(directory.is_dir() and directory.parent == folder.resolve()
-                        and head(directory) == state["head"] and not git(directory, "status", "--porcelain"),
-                        "candidate missing or changed since the last checkpoint")
+            state = checkpoint(folder)
             if state["status"] == "CANDIDATE":
                 return state
             state["recoveries"] = state.get("recoveries", 0) + 1
@@ -472,7 +577,6 @@ def dispatch(args):
             if state["status"] == "RUNNING":
                 state["unknown_usage"] += len(state["active"])
                 state["active"] = []
-            safe_plan(state["plan"], state["settings"]["jobs"], state["settings"]["writers"])
         return supervise(folder, state)
 
 
@@ -480,7 +584,8 @@ if __name__ == "__main__":
     try:
         result = dispatch(arguments())
         print(json.dumps({k: v for k, v in result.items() if k != "plan"}, indent=2))
-        sys.exit(0 if result["status"] in {"CANDIDATE", "STOP_REQUESTED"} or sys.argv[1] == "status" else 1)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        read_only = sys.argv[1] in {"status", "preview", "inspect"}
+        sys.exit(0 if read_only or result["status"] in {"CANDIDATE", "STOP_REQUESTED"} else 1)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "BLOCKED", "error": str(error)}))
         sys.exit(2)

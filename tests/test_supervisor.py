@@ -167,6 +167,7 @@ class Check(unittest.TestCase):
             self.assertEqual(result["calls"], 2)
             self.assertEqual(self.run_cli("recover", "pilot")["calls"], 3)
             self.assertEqual(self.run_cli("recover", "pilot")["status"], "ATTEMPT_LIMIT")
+            self.assertIn("ATTEMPT_LIMIT", self.run_cli("inspect", "pilot")["blockers"])
 
     def test_partial_usage_stops_next_wave(self):
         state = self.start([task("one","unknown"), task("two", after=["one"])], "--max-tokens", "20")
@@ -307,3 +308,137 @@ time.sleep(3)
         with patch.object(supervisor.os, "cpu_count", return_value=8):
             self.assertEqual(supervisor.capacity(settings, state, 5), 2)
             self.assertEqual(supervisor.capacity(settings, state, 1), 1)
+
+    def test_preview_is_offline(self):
+        self.plan.write_text(json.dumps([task("create", "private assignment"),
+                                         task("read", writes=False), task("verify", after=["create", "read"], writes=False)]))
+        args = supervisor.arguments(["preview", str(self.plan), "--jobs", "2", "--max-calls", "2"])
+        with patch.object(supervisor, "cli_prefix", side_effect=AssertionError), \
+                patch.object(supervisor, "git", side_effect=AssertionError), \
+                patch.object(supervisor, "worker", side_effect=AssertionError):
+            report = supervisor.dispatch(args)
+        self.assertEqual(report["waves"], [["create", "read"], ["verify"]])
+        self.assertEqual((report["minimum_calls"], report["shortfall"]), (3, 1))
+        self.assertEqual(report["blockers"], ["CALL_BUDGET"])
+        self.assertEqual(report["provider_calls"], 0)
+        self.assertNotIn("private assignment", json.dumps(report))
+
+    def test_preview_matches_file_ownership(self):
+        tasks = [task("first"), dict(task("second"), writes=["FIRST.txt"]), task("reader", writes=False)]
+        self.plan.write_text(json.dumps(tasks))
+        report = self.run_cli("preview", str(self.plan), "--jobs", "3", "--writers", "2")
+        self.assertEqual(report["waves"], [["first", "reader"], ["second"]])
+        self.assertFalse((self.repo / "swarm-runs").exists())
+        self.plan.write_text(json.dumps([dict(task("bad"), writes=[".env.local"])]))
+        with self.assertRaisesRegex(ValueError, "protected"):
+            self.run_cli("preview", str(self.plan))
+
+    def test_inspect_quota_preserves_checkpoint(self):
+        folder = self.quota_checkpoint()
+        saved = (folder / "state.json").read_bytes()
+        worktrees = self.git("worktree", "list", "--porcelain")
+        with patch.object(supervisor, "worker", side_effect=AssertionError):
+            report = self.run_cli("inspect", "pilot")
+        self.assertEqual(report["checkpoint_status"], "QUOTA")
+        self.assertEqual(report["blockers"], ["QUOTA"])
+        self.assertEqual(report["cached_readers"], ["first"])
+        self.assertEqual(report["waves"], [["second"]])
+        self.assertEqual((report["minimum_calls"], report["calls_left"]), (1, 1))
+        self.assertEqual((folder / "state.json").read_bytes(), saved)
+        self.assertEqual(self.git("worktree", "list", "--porcelain"), worktrees)
+        state = self.run_cli("recover", "pilot")
+        self.assertEqual(state["calls"], 3)
+        self.assertEqual(self.run_cli("inspect", "pilot")["waves"], [])
+
+    def test_inspect_never_credits_partial_writer(self):
+        self.start([task("write"), task("read", "quota", writes=False)], "--jobs", "2", "--max-calls", "3")
+        report = self.run_cli("inspect", "pilot")
+        self.assertEqual(report["waves"], [["write", "read"]])
+        self.assertEqual(report["shortfall"], 1)
+        self.assertCountEqual(report["blockers"], ["QUOTA", "CALL_BUDGET"])
+
+    def test_inspect_rejects_changed_reader(self):
+        folder = self.quota_checkpoint()
+        (folder / "worker-1-first.txt").write_text("modified")
+        with self.assertRaisesRegex(ValueError, "reader"):
+            self.run_cli("inspect", "pilot")
+
+    def test_recover_rejects_changed_gate_before_dispatch(self):
+        self.start([task("one"), task("two", "quota", after=["one"])])
+        (self.repo / "swarm-runs/pilot/gate-1.log").write_text("{}")
+        with patch.object(supervisor, "worker", side_effect=AssertionError("unexpected call")):
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                self.run_cli("recover", "pilot")
+
+    def test_inspect_unknown_usage_and_stop(self):
+        self.start([task("one", "unknown"), task("two", after=["one"])], "--max-tokens", "40")
+        self.run_cli("stop", "pilot")
+        report = self.run_cli("inspect", "pilot")
+        self.assertCountEqual(report["blockers"], ["UNKNOWN_USAGE", "STOP"])
+        self.assertEqual(report["waves"], [["two"]])
+
+    def test_preview_zero_allowance(self):
+        self.plan.write_text(json.dumps([task("review", writes=False)]))
+        report = self.run_cli("preview", str(self.plan), "--max-calls", "0")
+        self.assertEqual((report["calls_left"], report["shortfall"]), (0, 1))
+        with self.assertRaisesRegex(ValueError, "calls"):
+            self.start([task("review", writes=False)], "--max-calls", "0")
+
+    def test_inspect_billing_pause(self):
+        state = self.start([task("fix", "billing")])
+        self.assertEqual(state["calls"], 1)
+        report = self.run_cli("inspect", "pilot")
+        self.assertEqual(report["blockers"], ["BILLING_OR_AUTH"])
+        self.assertEqual(report["provider_calls"], 0)
+        self.assertEqual(self.run_cli("status", "pilot")["calls"], 1)
+
+    def test_inspect_does_not_accept_changed_counters(self):
+        folder = self.quota_checkpoint()
+        path = folder / "state.json"
+        state = json.loads(path.read_text())
+        state["calls"] -= 1
+        path.write_text(json.dumps(state))
+        for operation in ("inspect", "recover"):
+            with self.assertRaisesRegex(ValueError, "call counters"):
+                self.run_cli(operation, "pilot")
+
+    def test_inspect_flags_interrupted_usage(self):
+        with patch.object(supervisor, "worker", side_effect=KeyboardInterrupt()), self.assertRaises(KeyboardInterrupt):
+            self.start([task("one")], "--max-tokens", "40")
+        report = self.run_cli("inspect", "pilot")
+        self.assertCountEqual(report["blockers"], ["RUNNING", "UNKNOWN_USAGE"])
+        self.assertEqual(self.run_cli("recover", "pilot", "--retry-interrupted")["status"], "UNKNOWN_USAGE")
+
+    def test_preview_adaptive_cli_without_opencode(self):
+        self.plan.write_text(json.dumps([task("read", writes=False)]))
+        result = subprocess.run([sys.executable, "-B", SCRIPTS / "supervisor.py", "preview", self.plan,
+                                 "--jobs", "2", "--max-calls", "0", "--adaptive"], cwd=self.root,
+                                env={**os.environ, "PATH": ""}, text=True, capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["waves"], [["read"]])
+        self.assertEqual(report["shortfall"], 1)
+        self.assertEqual(report["blockers"], ["CALL_BUDGET"])
+
+    def test_inspect_preserves_measured_and_unknown_token_stops(self):
+        for goal, field in (("good", "tokens"), ("unknown", "unknown_usage")):
+            with self.subTest(goal=goal):
+                self.plan.write_text(json.dumps([task("one", goal), task("two", after=["one"])]))
+                self.run_cli("start", goal, str(self.plan), "--model", "fixture/local", "--max-tokens", "10")
+                path = self.repo / "swarm-runs" / goal / "state.json"
+                state = json.loads(path.read_text())
+                self.assertGreater(state[field], 0)
+                state[field] = 0
+                path.write_text(json.dumps(state))
+                for mode in ("inspect", "recover"):
+                    with self.assertRaisesRegex(ValueError, "usage counters"):
+                        self.run_cli(mode, goal)
+
+    def test_inspect_failed_integration_replays_whole_wave(self):
+        state = self.start([task("read", writes=False), task("write", "bad")],
+                           "--jobs", "2", "--max-calls", "3")
+        self.assertEqual(state["status"], "CHECK_FAILED")
+        report = self.run_cli("inspect", "pilot")
+        self.assertEqual(report["cached_readers"], [])
+        self.assertEqual(report["waves"], [["read", "write"]])
+        self.assertEqual(report["shortfall"], 1)

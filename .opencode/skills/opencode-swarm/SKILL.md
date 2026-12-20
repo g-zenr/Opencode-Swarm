@@ -17,7 +17,7 @@ For every mode except demo, read [the standards router](references/standards.md)
 Use the applicable standards before planning assignments. For the demo use
 the core principles but follow the isolated demo checks instead of the Git gate.
 For **init, assess, design, challenge, test, review, clean, benchmark, harden,
-overnight, status, stop, recover, learn, evaluate and release**, follow the
+preview, inspect, overnight, status, stop, recover, learn, evaluate and release**, follow the
 [operations guide](references/operations.md). Use its risk checklist for builds.
 Only explicit overnight or recover requests may launch the supervisor.
 If a mode needs a goal or run path and it is missing, show a usage example.
