@@ -3,8 +3,6 @@
 Usage: python tools/port_pstack.py --source PATH/TO/cursor-plugins/pstack --sha COMMIT
 Upstream: https://github.com/cursor/plugins/tree/main/pstack (MIT, Copyright (c) 2026 Lauren Tan).
 """
-import utils.transport
-import utils.session
 import argparse
 from pathlib import Path
 import re
